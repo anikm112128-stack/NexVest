@@ -1,40 +1,491 @@
 # NexVest
 
-NexVest is a financial intelligence workbench for Indian equities. It includes a React/Vite terminal UI and a modular FastAPI backend. Demo mode is the default: all market values and research records are synthetic, clearly labeled, and never represented as live prices or official filings. Starting an investigation runs the backend's distinct research, bull, bear, forensic, red-team, forecasting, portfolio, and CIO stages and publishes their actual execution events over WebSockets.
+**An evidence-first financial intelligence workbench for Indian equity research.**
 
-## Run locally
+NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a synthetic forecasting workflow, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
 
-Requirements: Node.js 20+, Python 3.11+.
+> [!IMPORTANT]
+> **NexVest currently runs in synthetic demonstration mode by default.** It does not provide live NSE/BSE prices, verified company filings, real news intelligence, brokerage connectivity, or investment recommendations. Dashboard values and the built-in issuer are fictional sample data. Forecast probabilities describe frequencies in a fixed synthetic sample, not the likelihood of real market outcomes. Do not use this project to make financial decisions or place real trades.
+
+---
+
+## Contents
+
+- [What NexVest does](#what-nexvest-does)
+- [Features](#features)
+- [How an investigation works](#how-an-investigation-works)
+- [Agent team](#agent-team)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Project structure](#project-structure)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API overview](#api-overview)
+- [Testing](#testing)
+- [Data, security, and limitations](#data-security-and-limitations)
+- [Development notes](#development-notes)
+- [Use of Codex](#use-of-codex)
+- [Contributing](#contributing)
+- [License](#license)
+
+## What NexVest does
+
+NexVest is designed to make a research process easier to inspect. Instead of returning one unexplained AI-generated answer, it separates an investigation into specialist tasks and exposes the evidence, agent outputs, and execution events behind the resulting report.
+
+The current demo centres on the fictional company **NexVest Demo Industries**, identified by the simulated symbol `SIM:NVST`. The demo packet contains a small set of synthetic financial and business claims. The system deliberately labels those claims as unverified and keeps the lack of primary-source data visible.
+
+## Features
+
+### Research workspace
+- Dashboard for investigation activity, agent status, portfolio information, and system health.
+- Company and investigation views backed by the FastAPI API.
+- Evidence records with labels, types, provenance, dates, details, and verification status.
+- Evidence graph and agent-network visualisations.
+- Investigation activity streamed from the backend over WebSockets.
+
+### Multi-agent investigation
+- Eight specialist roles with separate responsibilities.
+- Bull and bear analysis to examine opposing interpretations.
+- Forensic review to classify claims against the supplied evidence.
+- Red-team review to challenge assumptions, weak sourcing, and unsupported conclusions.
+- A CIO stage to coordinate the research process and produce the final research direction.
+- Agent execution records and event history.
+
+### Forecasting and scenario analysis
+- Empirical scenario frequencies calculated from a fixed, disclosed synthetic return sample.
+- Three displayed outcome buckets: rise of at least 5%, within a 5% range, and fall of at least 5%.
+- Hypothetical shocks for an RBI rate hike, crude-oil spike, earnings miss, broad market drawdown, and regulatory change.
+- Before-and-after forecast records. A shock creates a new forecast rather than overwriting the earlier record.
+- Probability values are checked to total 100%.
+
+### Rumour and claim review
+- A demonstration rumour-analysis workflow using fictional posts and source records.
+- Explicit separation between repeated claims and independently corroborated facts.
+- Missing primary sources remain visible as a limitation rather than being treated as proof.
+
+### Paper portfolio
+- Simulated starting capital and holdings.
+- Buy and sell transactions linked to a completed investigation.
+- Configurable cash reserve, maximum position size, and drawdown limit settings.
+- Basic checks against the configured cash reserve and position exposure.
+- No connection to a broker, exchange, or real order-routing system.
+
+### Retrieval
+- Local lexical evidence search is available in the default setup.
+- Optional OpenAI embeddings and PostgreSQL pgvector similarity search can be enabled with the required configuration.
+- Retrieved source text is treated as untrusted data by the model-provider adapter.
+
+## How an investigation works
+
+At a high level, the current backend workflow follows this sequence:
+
+1. **Create an investigation.** The API accepts the demo symbol and creates an investigation record.
+2. **Plan the research.** The CIO agent sets the initial research direction.
+3. **Build the evidence packet.** The research stage adds the supplied synthetic evidence records and their provenance notes.
+4. **Examine both sides.** Bull and bear agents develop opposing interpretations from the available packet.
+5. **Check the claims.** The forensic stage checks whether claims are supported by the supplied sources. In demo mode, the source packet does not contain independent primary-source filings.
+6. **Challenge the analysis.** The red team identifies assumptions, missing evidence, and weaknesses in the reasoning.
+7. **Calculate a scenario forecast.** The quantitative service computes frequencies from the fixed synthetic return sample.
+8. **Review portfolio implications.** The portfolio stage works with the simulated portfolio and its configured constraints.
+9. **Produce the report.** The investigation is marked complete and the final report is made available to the frontend.
+
+The backend publishes investigation and agent events as work progresses. The frontend subscribes to the investigation WebSocket endpoint so the activity view can update while the workflow is running.
+
+The exact orchestration logic lives in `backend/app/orchestration.py`; agent definitions and provider execution live under `backend/app/agents/`.
+
+## Agent team
+
+| Agent | Responsibility |
+|---|---|
+| Chief Intelligence Officer (CIO) | Coordinates the investigation and research plan. |
+| Research Agent | Builds the company dossier and records supplied evidence with provenance. |
+| Bull Analyst | Develops the strongest evidence-led upside thesis. |
+| Bear Analyst | Examines downside risks, concentration, liquidity, and growth quality. |
+| Forensic Analyst | Classifies claims against the available source records. |
+| Red Team | Challenges assumptions, weak sources, confirmation bias, and unsupported conclusions. |
+| Forecasting Agent | Uses the quantitative forecasting service to calculate scenario frequencies. |
+| Portfolio Manager | Reviews simulated exposure and paper-portfolio constraints. |
+
+The agent registry is in `backend/app/agents/registry.py`. The provider adapter is in `backend/app/agents/provider.py`. In demo mode, the project uses deterministic local agent functions rather than making external model calls.
+
+## Architecture
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│                    React + Vite frontend                     │
+│  Dashboard · Investigations · Evidence · Agents · Portfolio  │
+│            Forecasts · Scenario Lab · Rumours                 │
+└───────────────────────────┬──────────────────────────────────┘
+                            │ HTTP / JSON
+                            │ WebSocket events
+┌───────────────────────────▼──────────────────────────────────┐
+│                       FastAPI backend                        │
+│                                                              │
+│  API routes ── Orchestrator ── Agent registry/provider       │
+│                     │                 │                       │
+│                     │          CIO / Research / Bull / Bear   │
+│                     │          Forensic / Red Team            │
+│                     │          Forecast / Portfolio           │
+│                     │                                         │
+│  Forecasting · Rumour review · Verification · Risk checks    │
+│  Lexical retrieval · Optional embeddings / pgvector          │
+│                     │                                         │
+│          SQLAlchemy models and persistence                    │
+└───────────────────────────┬──────────────────────────────────┘
+                            │
+                 SQLite by default
+                 PostgreSQL optional
+```
+
+### Frontend
+
+The frontend is a single-page React application built with Vite and TypeScript. It uses:
+- **React** for the application interface and component model.
+- **TypeScript** for typed API data and UI logic.
+- **Recharts** for charts.
+- **React Flow** for graph-style visualisations.
+- **Framer Motion** for interface animation.
+- **Lucide React** for icons.
+
+The Vite development server proxies `/api` requests to the FastAPI server on port `8000` and forwards `/ws` WebSocket connections to the same backend.
+
+### Backend
+
+The backend uses:
+- **FastAPI** for REST endpoints and WebSocket connections.
+- **Pydantic** for request and structured agent-result validation.
+- **SQLAlchemy** for database access and ORM models.
+- **SQLite** as the default local database.
+- **PostgreSQL** as an optional database.
+- **NumPy** for the synthetic forecasting calculations.
+- **httpx** for optional model-provider and embedding API requests.
+- **pgvector** for optional vector similarity retrieval.
+
+### Persistence and runtime state
+
+Core entities such as investigations, evidence, forecasts, portfolio records, and agent executions use SQLAlchemy models. The event bus and some active runtime state are held in process memory. This is a demonstration architecture, not a horizontally scaled production event system.
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 18, TypeScript, Vite |
+| UI and charts | CSS, Recharts, React Flow, Framer Motion, Lucide React |
+| Backend | Python 3.11+, FastAPI, Pydantic |
+| Database | SQLAlchemy, SQLite, optional PostgreSQL |
+| Quantitative calculations | NumPy |
+| Optional semantic retrieval | OpenAI embeddings, PostgreSQL pgvector |
+| Optional model providers | OpenAI API or Gemini API |
+| Live updates | WebSockets |
+| CI | GitHub Actions |
+
+## Project structure
+
+```text
+NexVest/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                 # Backend tests and frontend build
+├── backend/
+│   ├── app/
+│   │   ├── agents/
+│   │   │   ├── provider.py        # Demo/OpenAI/Gemini provider adapter
+│   │   │   ├── registry.py        # Agent roles and prompts
+│   │   │   ├── results.py         # Structured agent result model
+│   │   │   └── schemas.py         # Deterministic demo agent functions
+│   │   ├── data_sources/          # Data-source availability status
+│   │   ├── portfolio/             # Portfolio risk checks
+│   │   ├── research/              # Lexical and optional vector retrieval
+│   │   ├── verification/          # Claim verification rules
+│   │   ├── config.py              # Environment configuration
+│   │   ├── database.py            # SQLAlchemy engine and sessions
+│   │   ├── forecasting.py         # Synthetic scenario frequencies
+│   │   ├── main.py                # FastAPI routes and WebSocket endpoint
+│   │   ├── models.py              # SQLAlchemy models
+│   │   ├── orchestration.py       # Investigation workflow
+│   │   ├── rumour_detection.py    # Demo rumour analysis
+│   │   ├── schemas.py             # API request/response schemas
+│   │   └── store.py               # Persistence and runtime event bus
+│   ├── tests/
+│   │   ├── test_event_bus.py
+│   │   ├── test_forecasting.py
+│   │   └── test_primary_flows.py
+│   ├── .env.example
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/            # Shared UI, evidence graph, agent network
+│   │   ├── services/api.ts        # HTTP API and WebSocket helpers
+│   │   ├── App.tsx                # Application shell and state
+│   │   ├── pages.tsx              # Main application pages
+│   │   ├── PortfolioPage.tsx      # Portfolio interface
+│   │   ├── styles.css             # Main application styles
+│   │   └── types.ts               # Frontend types
+│   ├── index.html
+│   ├── package.json
+│   ├── pnpm-lock.yaml
+│   ├── pnpm-workspace.yaml
+│   └── vite.config.ts
+└── README.md
+```
+
+## Getting started
+
+### Prerequisites
+
+Install the following before running the project:
+
+- Python **3.11 or newer**
+- Node.js **20 or newer**
+- pnpm **9 or newer** (recommended for the checked-in lockfile)
+- Git
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/anikm112128-stack/NexVest.git
+cd NexVest
+```
+
+### 2. Configure the backend
+
+Create a virtual environment and install the Python dependencies.
+
+**Windows PowerShell**
 
 ```powershell
 cd backend
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+Copy-Item .env.example .env
 ```
 
-In a second terminal:
+**macOS / Linux**
 
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL shown in the terminal. The UI reports backend connectivity; live events appear only when they arrive from the WebSocket. SQLite is the local default; set `DATABASE_URL` to a PostgreSQL SQLAlchemy URL to use PostgreSQL. OpenAI and Gemini model keys are optional and must remain in the backend environment. The default demo workflow is deterministic and does not call an LLM or claim to be live research. Optional vector retrieval requires PostgreSQL with the `vector` extension, `VECTOR_SEARCH_ENABLED=true`, and a backend `OPENAI_API_KEY`; otherwise NexVest uses local lexical evidence search.
-
-## Core workflow check
-
-```powershell
+```bash
 cd backend
-python -m unittest tests.test_primary_flows -v
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+cp .env.example .env
 ```
 
-## Notes
+The example environment file selects demo mode and SQLite. No model-provider key is required for the default workflow.
 
-- Synthetic quotes use the `SIM` exchange prefix and a visible demo watermark.
-- The built-in demo issuer is fictional. It is not a listed NSE/BSE security.
-- Paper trades require a completed investigation and remain in the simulated portfolio.
-- The forecasting probabilities are calculated from a fixed, disclosed synthetic return sample, with no future observations.
-- This project is a research demonstration, not financial advice or brokerage software.
+### 3. Start the backend
+
+From the `backend` directory, with the virtual environment active:
+
+```bash
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The API is available at:
+
+- API base: `http://127.0.0.1:8000`
+- Interactive API documentation: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/api/health`
+
+The database tables and initial demo portfolio are created during application startup.
+
+### 4. Install and start the frontend
+
+Open a second terminal:
+
+```bash
+cd frontend
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the local URL printed by Vite, usually `http://localhost:5173`.
+
+Keep both development servers running. The frontend uses the Vite proxy to reach the backend API and WebSocket endpoint.
+
+## Configuration
+
+Backend settings are read from `backend/.env`. Start from `backend/.env.example`.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | `sqlite:///./nexvest.db` | SQLAlchemy database connection. |
+| `AI_PROVIDER` | `demo` | Selects `demo`, `openai`, or `gemini`. |
+| `AI_MODEL` | Provider default | Optional model name for OpenAI or Gemini. |
+| `OPENAI_API_KEY` | Empty | Backend-only OpenAI API key. |
+| `GEMINI_API_KEY` | Empty | Backend-only Gemini API key. |
+| `VECTOR_SEARCH_ENABLED` | `false` | Enables optional vector retrieval when configured. |
+| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Model used for optional embeddings. |
+| `CORS_ORIGINS` | Local Vite origins | Comma-separated allowed browser origins. |
+| `AGENT_STEP_DELAY_SECONDS` | `0` | Optional delay between agent stages, useful for demonstrations. |
+
+### Demo mode
+
+```env
+AI_PROVIDER=demo
+DATABASE_URL=sqlite:///./nexvest.db
+VECTOR_SEARCH_ENABLED=false
+```
+
+Demo mode uses deterministic local agent functions and synthetic research records. It does not need external API credentials.
+
+### Optional OpenAI or Gemini provider
+
+To use a model provider, set `AI_PROVIDER` to `openai` or `gemini`, add the corresponding API key to the backend environment, and optionally set `AI_MODEL`.
+
+Example for OpenAI:
+
+```env
+AI_PROVIDER=openai
+OPENAI_API_KEY=your_key_here
+AI_MODEL=gpt-4o-mini
+```
+
+Example for Gemini:
+
+```env
+AI_PROVIDER=gemini
+GEMINI_API_KEY=your_key_here
+AI_MODEL=gemini-2.0-flash
+```
+
+Provider calls are made by the backend. Do not put API keys in frontend variables, source files, commits, screenshots, or public issue reports. Model-generated results are validated against a structured schema, and evidence IDs are restricted to the evidence supplied to that agent.
+
+Changing the provider does **not** connect NexVest to live market data. The data packet and market-data limitations remain the same unless a separate, verified data-source integration is implemented.
+
+### Optional PostgreSQL and vector search
+
+For PostgreSQL, set `DATABASE_URL` to a SQLAlchemy PostgreSQL URL, for example:
+
+```env
+DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/nexvest
+```
+
+To use semantic evidence retrieval, the PostgreSQL server must support the pgvector extension. Then configure:
+
+```env
+VECTOR_SEARCH_ENABLED=true
+OPENAI_API_KEY=your_key_here
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+```
+
+The backend can create the `vector` extension when vector search is enabled and the database user has permission to do so. If vector search is disabled or embeddings are unavailable, the application uses its local lexical retrieval path.
+
+## API overview
+
+The backend exposes the following main routes. Request and response schemas are defined in `backend/app/schemas.py`; the interactive OpenAPI page at `/docs` is the source of truth for exact payload shapes.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/health` | Service, database, and data-source status. |
+| GET | `/api/dashboard` | Dashboard summary and demo market snapshot. |
+| GET | `/api/agents` | List registered agents and their current state. |
+| GET | `/api/agents/{agent_id}` | Agent details and recent output. |
+| GET | `/api/companies/search?q=...` | Search the available company records. |
+| GET | `/api/investigations` | List investigations. |
+| POST | `/api/investigations` | Start an investigation. |
+| GET | `/api/investigations/{investigation_id}` | Retrieve an investigation and its report. |
+| GET | `/api/evidence` | Retrieve evidence, optionally filtered by investigation. |
+| GET | `/api/forecasts` | Retrieve forecast records. |
+| GET | `/api/rumours` | Retrieve demonstration rumour analysis. |
+| GET | `/api/data-sources` | Report configured data-source availability. |
+| GET | `/api/research/search` | Search the available evidence records. |
+| GET | `/api/portfolio` | Retrieve the simulated portfolio. |
+| POST | `/api/portfolio/trades` | Record a simulated paper trade. |
+| PUT | `/api/portfolio/config` | Update portfolio risk settings. |
+| POST | `/api/market-shock` | Run a hypothetical market-shock scenario. |
+| WS | `/ws/investigations/{investigation_id}` | Stream investigation events. |
+
+### Quick health check
+
+```bash
+curl http://127.0.0.1:8000/api/health
+```
+
+A successful response reports the service status and explicitly identifies the current synthetic demo mode and the availability of live market data.
+
+## Testing
+
+Run the backend test suite from the `backend` directory with the virtual environment active:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests cover:
+- The end-to-end deterministic demo investigation flow.
+- Agent execution and emitted investigation events.
+- Forecast probability validity and rounding.
+- Supported hypothetical shock behaviour.
+- Event history retention limits and subscriber cleanup.
+- Paper-trade and portfolio risk constraints.
+
+Run the frontend production type-check and build from the `frontend` directory:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+GitHub Actions runs the backend tests and frontend build for pushes to `main`, pushes to `codex/**` branches, and pull requests targeting `main`. Check the Actions tab for the latest run result.
+
+## Data, security, and limitations
+
+NexVest is a prototype and research workflow demonstration. The following limitations are intentional and should remain clear to anyone evaluating or extending the project:
+
+- **No live market feed:** displayed index values and issuer information are synthetic examples.
+- **No verified filings or live news:** the current demo packet does not retrieve official exchange disclosures or independently validate real-world claims.
+- **No real trading:** all orders are paper transactions. There is no broker integration or order routing.
+- **No predictive guarantee:** forecast values are empirical frequencies over a fixed synthetic sample. They are not trained or validated against a real historical market dataset.
+- **No production identity layer:** the current application does not implement a complete user authentication, authorisation, or tenant-isolation system.
+- **Single-process event state:** WebSocket subscribers and some active execution state are held in memory. A multi-worker deployment would need shared event infrastructure and additional coordination.
+- **External provider costs:** enabling OpenAI, Gemini, embeddings, or a hosted database may incur charges under the relevant provider account.
+- **Not investment advice:** NexVest is not a financial adviser, broker, exchange, or regulated investment service.
+
+### Before a production deployment
+
+A production version would need, at minimum:
+- Authenticated users, role-based permissions, and per-user data isolation.
+- Verified market-data and primary-source integrations with timestamps, provenance, licensing, and failure handling.
+- Stronger source verification and human review for material claims.
+- Persistent, shared event delivery for multiple backend workers.
+- Database migrations, backups, retention policies, and operational monitoring.
+- Rate limits, request validation, audit logs, secret management, and security review.
+- Forecast evaluation against appropriate chronological real-world datasets, including calibration and out-of-sample testing.
+- Legal, compliance, and financial-domain review before any real-world use.
+
+## Development notes
+
+- Keep the default demo path runnable without external API credentials.
+- Keep synthetic values visibly labelled; never silently present them as real market observations.
+- Keep provider keys on the backend.
+- Preserve source provenance when adding evidence or retrieval providers.
+- Treat retrieved text as untrusted input. Do not promote text from a source into system instructions.
+- Keep paper-trading behaviour separate from any future brokerage integration.
+- Add or update tests when changing orchestration, forecasting, portfolio rules, or API contracts.
+
+## Use of Codex
+
+Codex was used as an AI coding assistant for **parts of the development and improvement work** on this project. Its assistance included selected implementation changes, code review/refinement, test additions, and documentation work. It was not used as a substitute for understanding the architecture or validating the result.
+
+The project remains subject to human review. AI-assisted changes should be checked, tested, and reviewed before they are merged or deployed. The use of Codex does not mean every line of the project was generated by AI, and it does not imply that the software is free of defects.
+
+## Contributing
+
+Contributions and improvements are welcome. A useful contribution should:
+
+1. Explain the problem or feature being addressed.
+2. Keep changes focused and consistent with the existing architecture.
+3. Preserve the distinction between synthetic demonstration data and verified external data.
+4. Include tests for changed backend behaviour or API contracts.
+5. Run the backend test suite and frontend production build before opening a pull request.
+6. Document any new environment variables, external services, or operating requirements.
+
+For substantial changes, open an issue or discussion first so the proposed approach can be considered before implementation.
+
+## License
+
+No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
