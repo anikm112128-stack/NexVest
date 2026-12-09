@@ -25,6 +25,8 @@ EVIDENCE_SEEDS = [
     ("rumour", "Repeated demo posts claim a large unannounced contract", "rumour", "Synthetic demo posts · fictional propagation sample", "2025-10-01", "Four similarly worded demo posts lack an origin and independent corroboration. No conclusion of coordinated activity is warranted."),
     ("source", "No official exchange disclosure supplied", "source", "Source availability record", "2025-10-01", "Primary-source retrieval is unavailable in demo mode; financial claims remain externally unverified."),
 ]
+SHOCK_NAMES = {"rbi_rate_hike": "Unexpected RBI rate hike", "crude_spike": "Crude oil price spike", "earnings_miss": "Major earnings miss", "market_drawdown": "Sudden broad market drawdown", "regulatory_change": "Unexpected regulatory change"}
+SHOCK_IMPACT_PCT = {"rbi_rate_hike": .025, "crude_spike": .03, "earnings_miss": .045, "market_drawdown": .08, "regulatory_change": .035}
 
 
 class Orchestrator:
@@ -53,6 +55,28 @@ class Orchestrator:
         self._emit(investigation_id, "agent.completed", f"{agent['name']}: {result['finding']}", agent_id, {"task": task, "result": result})
         return result
 
+    async def _seed_evidence(self, investigation_id: str) -> dict:
+        evidence_refs = {}
+        for key, label, kind, source, date, detail in EVIDENCE_SEEDS:
+            record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
+            self.store.add_evidence(investigation_id, record)
+            evidence_refs[key] = record["id"]
+            self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
+        return evidence_refs
+
+    async def _embed_evidence(self, investigation_id: str):
+        if not (VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql"):
+            return
+        try:
+            indexed = await embed_texts([f"{row['label']} {row['detail']}" for row in self.store.evidence[investigation_id]])
+        except Exception:
+            log.exception("Evidence embedding failed; continuing with source-linked lexical evidence")
+            return
+        if indexed:
+            model, vectors = indexed
+            for record, vector in zip(self.store.evidence[investigation_id], vectors):
+                self.store.save_embedding(record["id"], vector, model)
+
     async def run(self, investigation_id: str):
         item = self.store.investigations[investigation_id]
         self.store.update_investigation(investigation_id, status="running")
@@ -60,21 +84,8 @@ class Orchestrator:
             self._emit(investigation_id, "investigation.started", "Demo investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": "synthetic_demo"})
             await self._agent(investigation_id, "cio", "Set evidence-first research plan", {"evidence_ids": {}})
 
-            evidence_refs = {}
-            for key, label, kind, source, date, detail in EVIDENCE_SEEDS:
-                record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
-                self.store.add_evidence(investigation_id, record)
-                evidence_refs[key] = record["id"]
-                self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
-            try:
-                indexed = await embed_texts([f"{row['label']} {row['detail']}" for row in self.store.evidence[investigation_id]]) if VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql" else None
-            except Exception:
-                log.exception("Evidence embedding failed; continuing with source-linked lexical evidence")
-                indexed = None
-            if indexed:
-                model, vectors = indexed
-                for record, vector in zip(self.store.evidence[investigation_id], vectors):
-                    self.store.save_embedding(record["id"], vector, model)
+            evidence_refs = await self._seed_evidence(investigation_id)
+            await self._embed_evidence(investigation_id)
             packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET, "evidence_ids": evidence_refs}
             research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
             bull, bear = await asyncio.gather(
@@ -84,7 +95,7 @@ class Orchestrator:
             self._emit(investigation_id, "debate.opened", "Bull and Bear submissions are in; evidence-linked challenge round opened.", "cio", {"bull": bull, "bear": bear})
             self.store.save_debate(investigation_id, "bull", bull["rationale"], bull["evidence_ids"])
             self.store.save_debate(investigation_id, "bear", bear["rationale"], bear["evidence_ids"])
-            await self._agent(investigation_id, "forensic", "Reconcile claims with the supplied source record", {**packet_context, "arguments": [bull, bear]})
+            forensic = await self._agent(investigation_id, "forensic", "Reconcile claims with the supplied source record", {**packet_context, "arguments": [bull, bear]})
             red = await self._agent(investigation_id, "red_team", "Challenge assumptions and source integrity", {**packet_context, "arguments": [research, bull, bear]})
             rumour = analyze_rumour_demo()
             self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
@@ -93,12 +104,11 @@ class Orchestrator:
             self._emit(investigation_id, "forecast.recorded", "A pre-outcome empirical scenario forecast was recorded from the disclosed synthetic return sample.", "forecast", {"forecast": forecast})
             portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
-            report = {"summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from synthetic returns, not real-world returns."]}
+            report = {"summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from synthetic returns, not real-world returns."]}
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; primary-source verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
-            self.store.agent_states["cio"] = "complete"
             log.info("Investigation %s completed", investigation_id)
-        except Exception as exc:
+        except Exception:
             log.exception("Investigation %s failed", investigation_id)
             self.store.agent_states["cio"] = "failed"
             self.store.update_investigation(investigation_id, status="failed")
@@ -113,13 +123,13 @@ class Orchestrator:
         before = item.get("forecast")
         if before is None:
             raise ValueError("A completed investigation forecast is required before a shock can be applied.")
-        names = {"rbi_rate_hike": "Unexpected RBI rate hike", "crude_spike": "Crude oil price spike", "earnings_miss": "Major earnings miss", "market_drawdown": "Sudden broad market drawdown", "regulatory_change": "Unexpected regulatory change"}
+        names = SHOCK_NAMES
         self._emit(investigation_id, "shock.started", f"SIMULATION ONLY: applying {names[kind]} to the disclosed synthetic return history.", "cio", {"shock": kind, "before": before})
         result = await self._agent(investigation_id, "forecast", "Recalculate scenarios under a hypothetical shock", {"shock": kind, "prior_forecast": before})
         after = compute_forecast(item["symbol"], investigation_id, shock=kind)
         after["shock"] = kind
         after["model"] = "empirical-window-frequency-v1 + hypothetical stress shift"
         self.store.save_forecast(after)
-        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "model_note": "Synthetic daily return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": self.store.portfolio_snapshot()["invested"] * {"rbi_rate_hike": .025, "crude_spike": .03, "earnings_miss": .045, "market_drawdown": .08, "regulatory_change": .035}[kind]}
+        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "model_note": "Synthetic daily return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": self.store.portfolio_snapshot()["invested"] * SHOCK_IMPACT_PCT[kind]}
         self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": kind, "before": before, "after": after, "impact": impact, "agent_result": result})
         return {"before": before, "after": after, "impact": impact, "data_mode": "synthetic_demo", "label": "SIMULATION ONLY"}
