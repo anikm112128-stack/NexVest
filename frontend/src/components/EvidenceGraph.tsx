@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ReactFlow, Background, Controls, Handle, Position, type Edge, type Node, type NodeProps } from '@xyflow/react'
 import { CalendarDays, FileCheck2, FileWarning, Search, ShieldCheck } from 'lucide-react'
-import type { Evidence, Forecast } from '../types'
+import type { Evidence, Forecast, Report } from '../types'
 import { DemoTag } from './Widgets'
 
 function GraphNode({ data }: NodeProps) {
@@ -16,14 +16,14 @@ function GraphNode({ data }: NodeProps) {
 const nodeTypes = { evidence: GraphNode }
 const baseNode = (id: string, label: string, type: string, position: { x: number; y: number }): Node => ({ id, type: 'evidence', position, data: { id, label, type, status: 'recorded', kindLabel: type } })
 
-export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', forecast, report }: { evidence: Evidence[]; company?: string; forecast?: Forecast; report?: Record<string, any> }) {
+export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', forecast, report }: { evidence: Evidence[]; company?: string; forecast?: Forecast; report?: Report }) {
   const [selected, setSelected] = useState<Evidence | null>(null)
   const [kind, setKind] = useState('all')
   const [status, setStatus] = useState('all')
   const [agent, setAgent] = useState('all')
   const [query, setQuery] = useState('')
-  const filtered = evidence.filter(item => (kind === 'all' || item.type === kind) && (status === 'all' || item.status === status) && (agent === 'all' || (item.agent ?? 'research') === agent) && `${item.label} ${item.detail} ${item.source}`.toLowerCase().includes(query.toLowerCase()))
-  const idKey = filtered.map(item => item.id).join('|')
+  const filtered = useMemo(() => evidence.filter(item => (kind === 'all' || item.type === kind) && (status === 'all' || item.status === status) && (agent === 'all' || (item.agent ?? 'research') === agent) && `${item.label} ${item.detail} ${item.source}`.toLowerCase().includes(query.toLowerCase())), [evidence, kind, status, agent, query])
+  const idKey = useMemo(() => filtered.map(item => `${item.id}:${item.type}:${item.status}`).join('|'), [filtered])
   const nodes = useMemo<Node[]>(() => {
     if (!evidence.length || !filtered.length) return []
     const list: Node[] = [
@@ -50,7 +50,7 @@ export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', f
     return list
   }, [idKey, company, forecast?.id, report?.decision])
   const edges = useMemo<Edge[]>(() => {
-    const links: Edge[] = filtered.flatMap((item, idx) => {
+    const links: Edge[] = filtered.flatMap((item) => {
       return [
         { id: `company-${item.id}`, source: 'company', target: item.id, label: item.type === 'risk' ? 'CHALLENGES' : item.type === 'rumour' ? 'UNVERIFIED CLAIM' : 'OBSERVED IN', style: { stroke: item.type === 'risk' ? '#f05b68' : '#526789' }, labelStyle: { fill: '#8d9ab0', fontSize: 8 }, labelBgStyle: { fill: '#101521' }, labelBgPadding: [4, 2], type: 'smoothstep' },
         { id: `source-link-${item.id}`, source: item.id, target: `source-${item.id}`, label: 'DERIVED FROM', style: { stroke: '#34445e' }, labelStyle: { fill: '#748198', fontSize: 7 }, labelBgStyle: { fill: '#101521' }, labelBgPadding: [3, 2], type: 'smoothstep' },
@@ -64,9 +64,9 @@ export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', f
     if (report) links.push({ id: 'cio-decision', source: 'cio', target: 'conclusion', label: 'EVIDENCE GATE', style: { stroke: '#7b6944' }, labelStyle: { fill: '#d1b873', fontSize: 8 }, type: 'smoothstep' })
     return links
   }, [idKey, forecast?.id, report?.decision, Boolean(report?.forensic), Boolean(report?.red_team)])
-  const kinds = [...new Set(evidence.map(item => item.type))]
-  const statuses = [...new Set(evidence.map(item => item.status))]
-  const agents = [...new Set(evidence.map(item => item.agent ?? 'research'))]
+  const kinds = useMemo(() => [...new Set(evidence.map(item => item.type))], [evidence])
+  const statuses = useMemo(() => [...new Set(evidence.map(item => item.status))], [evidence])
+  const agents = useMemo(() => [...new Set(evidence.map(item => item.agent ?? 'research'))], [evidence])
   return <div className="page-shell"><div className="page-heading"><div><span className="eyebrow">TRACEABILITY / PROVENANCE</span><h1>Evidence graph</h1><p>Claims stay connected to source records, agent reviews, forecasts, and the final decision.</p></div><DemoTag label="SYNTHETIC EVIDENCE" /></div>
     <section className="panel evidence-panel"><div className="graph-toolbar"><div className="graph-toolbar-copy"><b>{company}</b><span>{filtered.length} evidence records · every demo source is synthetic</span></div><div className="graph-controls"><label className="graph-search"><Search size={14} /><input aria-label="Filter graph evidence" placeholder="Filter evidence" value={query} onChange={e => setQuery(e.target.value)} /></label><select aria-label="Filter evidence type" value={kind} onChange={e => setKind(e.target.value)}><option value="all">All types</option>{kinds.map(value => <option key={value} value={value}>{value}</option>)}</select><select aria-label="Filter verification status" value={status} onChange={e => setStatus(e.target.value)}><option value="all">All statuses</option>{statuses.map(value => <option key={value} value={value}>{value.replace(/_/g, ' ')}</option>)}</select><select aria-label="Filter evidence agent" value={agent} onChange={e => setAgent(e.target.value)}><option value="all">All agents</option>{agents.map(value => <option key={value} value={value}>{value}</option>)}</select></div></div>
       <div className="evidence-flow">{nodes.length ? <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView fitViewOptions={{ padding: .18 }} minZoom={.28} maxZoom={1.2} proOptions={{ hideAttribution: true }} onNodeClick={(_, node) => { const record = evidence.find(item => item.id === node.id); if (record) setSelected(record) }}><Background color="#263247" gap={22} size={1} /><Controls showInteractive={false} /></ReactFlow> : <div className="graph-empty"><FileWarning size={22} /><b>No evidence records</b><p>Start an investigation to build an evidence graph from its backend outputs.</p></div>}</div>

@@ -1,4 +1,4 @@
-import { Activity, Atom, BrainCircuit, ChartNoAxesCombined, ChevronLeft, CircleAlert, Command, FileSearch, GitBranch, Landmark, Radio, Scale, Settings, ShieldCheck, WalletCards } from 'lucide-react'
+import { Atom, BrainCircuit, ChartNoAxesCombined, ChevronLeft, CircleAlert, Command, FileSearch, GitBranch, Landmark, Scale, Settings, ShieldCheck, WalletCards } from 'lucide-react'
 
 export type PageId = 'command' | 'investigations' | 'agents' | 'evidence' | 'rumours' | 'court' | 'market' | 'portfolio' | 'settings'
 const links: { id: PageId; label: string; icon: typeof Command; section: string }[] = [

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, Check, ChevronRight, CircleAlert, Play, Presentation, X } from 'lucide-react'
 import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
-import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Investigation, Portfolio } from './types'
+import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from './types'
 import { api, wsUrl } from './services/api'
 import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, MarketPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
 import PortfolioPage from './PortfolioPage'
@@ -24,13 +24,13 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
-  const [health, setHealth] = useState<{ status: string; mode: string; database: string; llm_provider?: string; agent_mode?: string } | null>(null)
+  const [health, setHealth] = useState<Health | null>(null)
   const [agents, setAgents] = useState<Agent[]>([])
   const [investigations, setInvestigations] = useState<Investigation[]>([])
   const [evidence, setEvidence] = useState<Evidence[]>([])
   const [forecasts, setForecasts] = useState<Forecast[]>([])
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null)
-  const [rumours, setRumours] = useState<Record<string, any> | null>(null)
+  const [rumours, setRumours] = useState<RumourData | null>(null)
   const [selectedId, setSelectedId] = useState<string>()
   const [streamEvents, setStreamEvents] = useState<ActivityItem[]>([])
   const [streamState, setStreamState] = useState<'disconnected' | 'connecting' | 'connected'>('disconnected')
@@ -39,7 +39,7 @@ export default function App() {
   const [tradeBusy, setTradeBusy] = useState(false)
   const [configBusy, setConfigBusy] = useState(false)
   const [shockBusy, setShockBusy] = useState(false)
-  const [shockResult, setShockResult] = useState<Record<string, any>>()
+  const [shockResult, setShockResult] = useState<ShockResult>()
   const [toast, setToast] = useState<string>()
   const [presentation, setPresentation] = useState(false)
   const [presentationStep, setPresentationStep] = useState(0)
@@ -65,7 +65,7 @@ export default function App() {
     setLoading(false)
   }, [])
 
-  useEffect(() => { void refresh(true); const timer = window.setInterval(() => void refresh(false), 12_000); return () => window.clearInterval(timer) }, [])
+  useEffect(() => { void refresh(true); const timer = window.setInterval(() => void refresh(false), 12_000); return () => window.clearInterval(timer) }, [refresh])
 
   useEffect(() => {
     setEvidence([])
@@ -162,19 +162,19 @@ export default function App() {
   }
 
   const currentEvents = socketEvents.length ? socketEvents : selected?.events ?? []
-  const currentEvidence = selectedId ? evidence.filter(row => !selected || selected.id === selectedId) : evidence
+  const currentEvidence = evidence
 
   return <div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
     <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
       <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
         {page === 'command' && <DashboardPage dashboard={dashboard} investigations={investigations} selectedId={selectedId} onSelect={id => { selectInvestigation(id); setPage('investigations') }} onStart={() => void startInvestigation()} loading={loading} onNavigate={setPage} startBusy={startBusy} />}
-        {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} agents={agents} connected={streamState === 'connected'} onStart={() => void startInvestigation()} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
+        {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} connected={streamState === 'connected'} onStart={() => void startInvestigation()} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
         {page === 'agents' && <AgentNetworkPage agents={agents} events={currentEvents} connected={streamState === 'connected'} />}
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
-        {page === 'court' && <PredictionCourtPage forecasts={forecasts} investigations={investigations} />}
-        {page === 'market' && <MarketPage dashboard={dashboard} selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} />}
+        {page === 'court' && <PredictionCourtPage forecasts={forecasts} />}
+        {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} />}
         {page === 'portfolio' && <PortfolioPage portfolio={portfolio} selected={selected} onTrade={(side, qty) => void doTrade(side, qty)} busy={tradeBusy} />}
         {page === 'settings' && <SettingsPage health={health} portfolio={portfolio} onSave={payload => void saveConfig(payload)} busy={configBusy} />}
       </motion.main><footer className="app-footer"><span><span className="status-led amber-led" />SYNTHETIC DEMO DATA · NO LIVE NSE/BSE FEED</span><span>Evidence-led research terminal <i>·</i> Paper trading only</span></footer>
