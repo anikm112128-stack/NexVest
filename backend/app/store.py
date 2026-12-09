@@ -219,7 +219,7 @@ class Store:
             total_value = portfolio.cash + invested
             largest_position = max((h["value"] for h in holdings), default=0)
             allocation = [{"symbol": "CASH", "label": "Available cash", "value": portfolio.cash}] + [{"symbol": h["symbol"], "label": h["company"], "value": h["value"]} for h in holdings]
-            return {"initial_capital": portfolio.initial_capital, "cash": portfolio.cash, "invested": invested, "value": total_value, "realized_pnl": portfolio.realized_pnl, "unrealized_pnl": sum(h["pnl"] for h in holdings), "return_pct": (total_value - portfolio.initial_capital) / portfolio.initial_capital * 100, "daily_return_pct": None, "max_drawdown_pct": None, "largest_position_pct": (largest_position / total_value * 100) if total_value else 0, "allocation": allocation, "history": [{"timestamp": mark.timestamp.isoformat(), "value": mark.value, "cash": mark.cash, "invested": mark.invested, "reason": mark.reason} for mark in marks], "holdings": holdings, "transactions": [{"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price, "timestamp": t.timestamp.isoformat(), "investigation_id": t.investigation_id, "reasoning": t.reasoning} for t in txns], "risk": json.loads(portfolio.risk_json), "data_mode": "synthetic_demo"}
+            return {"initial_capital": portfolio.initial_capital, "cash": portfolio.cash, "invested": invested, "value": total_value, "realized_pnl": portfolio.realized_pnl, "unrealized_pnl": sum(h["pnl"] for h in holdings), "return_pct": (total_value - portfolio.initial_capital) / portfolio.initial_capital * 100, "daily_return_pct": None, "max_drawdown_pct": max_drawdown_pct([mark.value for mark in marks]), "largest_position_pct": (largest_position / total_value * 100) if total_value else 0, "allocation": allocation, "history": [{"timestamp": mark.timestamp.isoformat(), "value": mark.value, "cash": mark.cash, "invested": mark.invested, "reason": mark.reason} for mark in marks], "holdings": holdings, "transactions": [{"id": t.id, "symbol": t.symbol, "side": t.side, "quantity": t.quantity, "price": t.price, "timestamp": t.timestamp.isoformat(), "investigation_id": t.investigation_id, "reasoning": t.reasoning} for t in txns], "risk": json.loads(portfolio.risk_json), "data_mode": "synthetic_demo"}
 
     @staticmethod
     def _holding_snapshot(row) -> dict:
@@ -295,6 +295,19 @@ class Store:
                 db.add(PortfolioMark(id=str(uuid4()), portfolio_id=portfolio.id, value=portfolio.cash, cash=portfolio.cash, invested=0, reason="capital configuration"))
             db.commit()
         return self.portfolio_snapshot()
+
+
+def max_drawdown_pct(values: list[float]) -> float | None:
+    """Largest peak-to-trough decline across recorded values, as a positive percentage."""
+    if len(values) < 2:
+        return None
+    peak = values[0]
+    worst = 0.0
+    for value in values[1:]:
+        peak = max(peak, value)
+        if peak > 0:
+            worst = min(worst, (value - peak) / peak)
+    return round(-worst * 100, 2)
 
 
 def empty_portfolio():

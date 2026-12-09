@@ -22,7 +22,7 @@ export default function PortfolioPage({ portfolio, selected, onTrade, busy }: { 
       <Metric label="Realized P&L" value={inr(portfolio.realized_pnl, 0)} note="Recorded paper sells" tone={portfolio.realized_pnl >= 0 ? 'positive' : 'negative'} />
       <Metric label="Unrealized P&L" value={inr(portfolio.unrealized_pnl, 0)} note="Synthetic quote mark" tone={portfolio.unrealized_pnl >= 0 ? 'positive' : 'negative'} />
       <Metric label="Daily return" value={portfolio.daily_return_pct == null ? 'N/A' : `${portfolio.daily_return_pct.toFixed(2)}%`} note="Daily market marks unavailable" />
-      <Metric label="Max drawdown" value={portfolio.max_drawdown_pct == null ? 'N/A' : `${portfolio.max_drawdown_pct.toFixed(2)}%`} note="Requires daily market marks" />
+      <Metric label="Max drawdown" value={portfolio.max_drawdown_pct == null ? 'N/A' : `${portfolio.max_drawdown_pct.toFixed(2)}%`} note="Peak-to-trough of recorded marks" />
     </div>
     <div className="portfolio-grid">
       <section className="panel portfolio-chart-panel"><div className="panel-head"><div><h2>Recorded portfolio marks</h2><p>Only backend initialization and paper transaction snapshots</p></div><span className="tiny-mono">INR · APPEND-ONLY</span></div>

@@ -89,6 +89,7 @@ class PrimaryFlowTests(unittest.TestCase):
             self.assertEqual(sell["holdings"][0]["quantity"], 3)
             self.assertEqual(len(sell["transactions"]), 2)
             self.assertEqual(len(sell["history"]), 3)
+            self.assertEqual(sell["max_drawdown_pct"], 0.0)
 
             with self.assertRaises(HTTPException) as oversized:
                 paper_trade(TradeCreate(symbol="SIM:NVST", side="BUY", quantity=100, investigation_id=investigation_id))
@@ -125,6 +126,14 @@ class PrimaryFlowTests(unittest.TestCase):
         first = (len(store.investigations), len(store.evidence), len(store.forecasts))
         store.initialize()
         self.assertEqual(first, (len(store.investigations), len(store.evidence), len(store.forecasts)))
+
+    def test_max_drawdown_from_recorded_marks(self):
+        from app.store import max_drawdown_pct
+
+        self.assertIsNone(max_drawdown_pct([]))
+        self.assertIsNone(max_drawdown_pct([100]))
+        self.assertEqual(max_drawdown_pct([100, 120, 90, 130, 104]), 25.0)
+        self.assertEqual(max_drawdown_pct([100, 110, 121]), 0.0)
 
 
 if __name__ == "__main__":
