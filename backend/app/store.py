@@ -17,6 +17,8 @@ from .models import (
 )
 
 log = logging.getLogger("nexvest.store")
+MAX_EVENT_HISTORY = 500
+MAX_FORECAST_HISTORY = 500
 
 
 def now_iso():
@@ -29,7 +31,10 @@ class EventBus:
         self.subscribers: dict[str, set[asyncio.Queue]] = {}
 
     def publish(self, investigation_id: str, event: dict):
-        self.events.setdefault(investigation_id, []).append(event)
+        history = self.events.setdefault(investigation_id, [])
+        history.append(event)
+        if len(history) > MAX_EVENT_HISTORY:
+            del history[:-MAX_EVENT_HISTORY]
         for queue in tuple(self.subscribers.get(investigation_id, set())):
             try:
                 queue.put_nowait(event)
@@ -42,7 +47,12 @@ class EventBus:
         return queue
 
     def unsubscribe(self, investigation_id: str, queue: asyncio.Queue):
-        self.subscribers.get(investigation_id, set()).discard(queue)
+        subscribers = self.subscribers.get(investigation_id)
+        if subscribers is None:
+            return
+        subscribers.discard(queue)
+        if not subscribers:
+            self.subscribers.pop(investigation_id, None)
 
 
 class Store:
@@ -160,6 +170,7 @@ class Store:
 
     def save_forecast(self, forecast: dict):
         self.forecasts.insert(0, forecast)
+        del self.forecasts[MAX_FORECAST_HISTORY:]
         if self.database_status != "connected":
             return
         try:
