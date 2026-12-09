@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.registry import AGENTS
-from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .data_sources.status import provider_status
 from .models import MarketEvent
 from .orchestration import Orchestrator
@@ -98,7 +98,7 @@ def agent_detail(agent_id: str):
 def company_search(q: str = ""):
     if q and q.lower() not in {DEMO_SYMBOL.lower(), "nvst", "nexvest", DEMO_COMPANY.lower()}:
         return {"results": [], "status": "unavailable", "message": "Live company discovery is disconnected in demo mode. Use the fictional SIM:NVST issuer."}
-    return {"results": [{"symbol": DEMO_SYMBOL, "name": DEMO_COMPANY, "exchange": "SIM", "sector": "Industrials", "data_mode": "synthetic_demo", "price": 1284.5, "change_pct": .82}], "status": "synthetic_demo"}
+    return {"results": [{"symbol": DEMO_SYMBOL, "name": DEMO_COMPANY, "exchange": "SIM", "sector": "Industrials", "data_mode": "synthetic_demo", "price": DEMO_PRICE, "change_pct": .82}], "status": "synthetic_demo"}
 
 
 @app.get("/api/investigations")

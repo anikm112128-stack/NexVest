@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from sqlalchemy import select, text
 
-from .config import DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import DEMO_COMPANY, DEMO_PRICE, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import SessionLocal
 from .portfolio.risk import assess_buy
 from .models import (
@@ -66,7 +66,7 @@ class Store:
             with SessionLocal() as db:
                 company = db.scalar(select(Company).where(Company.symbol == DEMO_SYMBOL))
                 if company is None:
-                    db.add(Company(symbol=DEMO_SYMBOL, name=DEMO_COMPANY, exchange="SIM", sector="Industrials", data_mode="synthetic_demo"))
+                    db.add(Company(symbol=DEMO_SYMBOL, name=DEMO_COMPANY, exchange="SIM", sector=DEMO_SECTOR, data_mode="synthetic_demo"))
                 portfolio = db.scalar(select(PortfolioRow).where(PortfolioRow.name == "NexVest paper demo"))
                 if portfolio is None:
                     db.add(PortfolioRow(name="NexVest paper demo", initial_capital=1_000_000, cash=1_000_000, risk_json=json.dumps({"cash_reserve_pct": 15, "max_position_pct": 10, "max_drawdown_pct": 12})))
@@ -196,7 +196,7 @@ class Store:
             marks = db.scalars(select(PortfolioMark).where(PortfolioMark.portfolio_id == portfolio.id).order_by(PortfolioMark.timestamp)).all()
             holdings = []
             for row in rows:
-                price = 1284.5 if row.symbol == DEMO_SYMBOL else row.average_price
+                price = DEMO_PRICE if row.symbol == DEMO_SYMBOL else row.average_price
                 value = row.quantity * price
                 holdings.append({"symbol": row.symbol, "company": DEMO_COMPANY, "quantity": row.quantity, "average_price": row.average_price, "price": price, "value": value, "pnl": value - row.quantity * row.average_price, "sector": row.sector, "investigation_id": row.investigation_id})
             invested = sum(h["value"] for h in holdings)
@@ -215,7 +215,7 @@ class Store:
             side, symbol, quantity = payload["side"], payload["symbol"], payload["quantity"]
             if symbol != DEMO_SYMBOL:
                 raise ValueError("Only the fictional SIM:NVST demo security can be paper traded in demo mode.")
-            price = 1284.5
+            price = DEMO_PRICE
             amount = price * quantity
             holding = db.scalar(select(Holding).where(Holding.portfolio_id == portfolio.id, Holding.symbol == symbol))
             risk = json.loads(portfolio.risk_json)
@@ -231,7 +231,7 @@ class Store:
                     holding.average_price = avg
                     holding.investigation_id = payload["investigation_id"]
                 else:
-                    db.add(Holding(portfolio_id=portfolio.id, symbol=symbol, quantity=quantity, average_price=price, sector="Industrials", investigation_id=payload["investigation_id"]))
+                    db.add(Holding(portfolio_id=portfolio.id, symbol=symbol, quantity=quantity, average_price=price, sector=DEMO_SECTOR, investigation_id=payload["investigation_id"]))
                 portfolio.cash -= amount
             else:
                 if not holding or holding.quantity < quantity:

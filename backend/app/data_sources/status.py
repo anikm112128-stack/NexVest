@@ -1,8 +1,8 @@
-import os
+from ..config import VECTOR_SEARCH_ENABLED
 
 
 def provider_status(database_dialect: str = "unknown", database_connected: bool = False) -> dict:
-    vector_enabled = os.getenv("VECTOR_SEARCH_ENABLED", "false").lower() == "true"
+    vector_enabled = VECTOR_SEARCH_ENABLED
     vector_available = vector_enabled and database_dialect == "postgresql" and database_connected
     return {
         "nse_bse_quotes": {"status": "unavailable", "mode": "no_provider_configured"},

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
-from .config import VECTOR_SEARCH_ENABLED
+from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
 from .forecasting import compute_forecast
 from .research.embeddings import embed_texts
@@ -15,7 +15,7 @@ from .store import now_iso
 log = logging.getLogger("nexvest.orchestration")
 
 DEMO_PACKET = {
-    "symbol": "SIM:NVST", "company": "NexVest Demo Industries", "sector": "Industrials",
+    "symbol": DEMO_SYMBOL, "company": DEMO_COMPANY, "sector": DEMO_SECTOR,
     "metrics": {"revenue_growth_yoy_pct": 11.0, "operating_margin_change_pp": -1.4, "cash_conversion": 0.74, "backlog_growth_yoy_pct": 17.0, "top_customer_concentration_pct": 38.0},
 }
 EVIDENCE_SEEDS = [

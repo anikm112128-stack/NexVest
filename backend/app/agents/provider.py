@@ -3,6 +3,7 @@ import os
 
 import httpx
 
+from ..config import AI_PROVIDER
 from .registry import AGENT_BY_ID
 from .results import AgentResult
 from .schemas import run_agent
@@ -10,7 +11,7 @@ from .schemas import run_agent
 
 async def execute_agent(agent_id: str, context: dict) -> dict:
     """Select a configured provider, or run the explicit deterministic demo agent."""
-    provider = os.getenv("AI_PROVIDER", "demo").strip().lower()
+    provider = AI_PROVIDER
     agent = AGENT_BY_ID[agent_id]
     if provider == "demo":
         return run_agent(agent_id, context).model_dump()

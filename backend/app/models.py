@@ -6,7 +6,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Mapped, mapped_column
 from pgvector.sqlalchemy import Vector
 
-from .config import VECTOR_SEARCH_ENABLED
+from .config import DEMO_SECTOR, VECTOR_SEARCH_ENABLED
 from .database import Base
 
 
@@ -29,7 +29,7 @@ class Company(Base):
     symbol: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(160))
     exchange: Mapped[str] = mapped_column(String(16), default="SIM")
-    sector: Mapped[str] = mapped_column(String(80), default="Industrials")
+    sector: Mapped[str] = mapped_column(String(80), default=DEMO_SECTOR)
     data_mode: Mapped[str] = mapped_column(String(32), default="synthetic_demo")
 
 
@@ -145,7 +145,7 @@ class Holding(Base):
     symbol: Mapped[str] = mapped_column(String(32), index=True)
     quantity: Mapped[int] = mapped_column(Integer)
     average_price: Mapped[float] = mapped_column(Float)
-    sector: Mapped[str] = mapped_column(String(80), default="Industrials")
+    sector: Mapped[str] = mapped_column(String(80), default=DEMO_SECTOR)
     investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"))
 
 
