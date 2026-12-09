@@ -92,6 +92,9 @@ class Store:
             db.commit()
 
     def _load_persisted_state(self, db):
+        self.investigations.clear()
+        self.evidence.clear()
+        self.forecasts.clear()
         for row in db.scalars(select(InvestigationRow).order_by(InvestigationRow.created_at.desc())).all():
             try:
                 report = json.loads(row.output_json or "{}")

@@ -14,7 +14,7 @@ Path("nexvest_test.db").unlink(missing_ok=True)
 from fastapi import HTTPException
 
 from app.database import engine
-from app.main import agents, create_investigation, dashboard, health, paper_trade, portfolio_config, store, orchestrator
+from app.main import agents, app, create_investigation, dashboard, health, paper_trade, portfolio_config, store, orchestrator
 from app.schemas import InvestigationCreate, PortfolioConfig, TradeCreate
 
 
@@ -100,6 +100,31 @@ class PrimaryFlowTests(unittest.TestCase):
         finally:
             asyncio.sleep, asyncio.gather = original_sleep, original_gather
             store.bus.unsubscribe(investigation_id, queue)
+
+    def test_security_headers_input_limits_and_websocket_origin(self):
+        from fastapi.testclient import TestClient
+        from starlette.websockets import WebSocketDisconnect
+
+        client = TestClient(app)
+        response = client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-content-type-options"], "nosniff")
+        self.assertEqual(response.headers["x-frame-options"], "DENY")
+        self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
+        self.assertEqual(client.get("/api/research/search", params={"q": "x" * 201}).status_code, 422)
+        self.assertIsNone(client.get("/api/health", headers={"origin": "http://evil.example"}).headers.get("access-control-allow-origin"))
+        self.assertEqual(client.get("/api/health", headers={"origin": "http://localhost:5173"}).headers.get("access-control-allow-origin"), "http://localhost:5173")
+        with self.assertRaises(WebSocketDisconnect) as rejected:
+            with client.websocket_connect("/ws/investigations/missing", headers={"origin": "http://evil.example"}):
+                pass
+        self.assertEqual(rejected.exception.code, 4403)
+
+    def test_store_initialize_is_idempotent(self):
+        store.initialize()
+        first = (len(store.investigations), len(store.evidence), len(store.forecasts))
+        store.initialize()
+        self.assertEqual(first, (len(store.investigations), len(store.evidence), len(store.forecasts)))
 
 
 if __name__ == "__main__":

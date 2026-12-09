@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.registry import AGENTS
@@ -34,7 +34,20 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="NexVest Financial Intelligence API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
+ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    return response
 
 INDEX_SNAPSHOT = [
     {"name": "NIFTY 50", "symbol": "NIFTY", "value": 24682.4, "change_pct": .42, "previous_close": 24579.2, "history": [24290, 24380, 24310, 24440, 24410, 24570, 24510, 24620, 24580, 24682], "provenance": "Synthetic demo sample — not a market quote"},
@@ -143,12 +156,12 @@ def investigation_detail(investigation_id: str):
 
 
 @app.get("/api/evidence")
-def evidence(investigation_id: str | None = None):
+def evidence(investigation_id: str | None = Query(default=None, max_length=64)):
     return _evidence_rows(investigation_id)
 
 
 @app.get("/api/forecasts")
-def forecasts(investigation_id: str | None = None):
+def forecasts(investigation_id: str | None = Query(default=None, max_length=64)):
     return store.forecasts_for(investigation_id)
 
 
@@ -163,7 +176,7 @@ def data_sources():
 
 
 @app.get("/api/research/search")
-async def research_search(q: str, investigation_id: str | None = None):
+async def research_search(q: str = Query(min_length=1, max_length=200), investigation_id: str | None = Query(default=None, max_length=64)):
     rows = _evidence_rows(investigation_id)
     if VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql":
         try:
@@ -233,6 +246,10 @@ async def market_shock(payload: ShockCreate):
 
 @app.websocket("/ws/investigations/{investigation_id}")
 async def investigation_stream(websocket: WebSocket, investigation_id: str):
+    origin = websocket.headers.get("origin")
+    if origin and origin not in ALLOWED_ORIGINS:
+        await websocket.close(code=4403, reason="Origin not allowed")
+        return
     if investigation_id not in store.investigations:
         await websocket.close(code=4404, reason="Investigation not found")
         return
