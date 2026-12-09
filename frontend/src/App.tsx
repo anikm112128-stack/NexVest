@@ -146,6 +146,11 @@ export default function App() {
     finally { setConfigBusy(false) }
   }
 
+  const resolveForecast = async (id: string, outcome: 'up' | 'range' | 'down') => {
+    try { await api.resolveForecast(id, outcome); setToast('Demo outcome recorded; the Brier score is attached to this forecast.'); void refresh(false) }
+    catch (error) { setToast(error instanceof Error ? error.message : 'Could not record the forecast outcome.') }
+  }
+
   const selectInvestigation = (id: string) => { selectedIdRef.current = id; setSelectedId(id); setStreamEvents([]); setShockResult(undefined) }
   const setRoute = (next: PageId) => { setPage(next); setMobileOpen(false) }
   const runPresenter = () => {
@@ -173,7 +178,7 @@ export default function App() {
         {page === 'agents' && <AgentNetworkPage agents={agents} events={currentEvents} connected={streamState === 'connected'} />}
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
-        {page === 'court' && <PredictionCourtPage forecasts={forecasts} />}
+        {page === 'court' && <PredictionCourtPage forecasts={forecasts} onResolve={resolveForecast} />}
         {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} />}
         {page === 'portfolio' && <PortfolioPage portfolio={portfolio} selected={selected} onTrade={(side, qty) => void doTrade(side, qty)} busy={tradeBusy} />}
         {page === 'settings' && <SettingsPage health={health} portfolio={portfolio} onSave={payload => void saveConfig(payload)} busy={configBusy} />}

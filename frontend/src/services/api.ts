@@ -19,6 +19,7 @@ export const api = {
   startInvestigation: (symbol: string) => json<Investigation>('/api/investigations', { method: 'POST', body: JSON.stringify({ symbol }) }),
   evidence: (id?: string) => json<Evidence[]>(`/api/evidence${id ? `?investigation_id=${encodeURIComponent(id)}` : ''}`),
   forecasts: () => json<Forecast[]>('/api/forecasts'),
+  resolveForecast: (id: string, outcome: 'up' | 'range' | 'down') => json<Forecast>(`/api/forecasts/${id}/outcome`, { method: 'POST', body: JSON.stringify({ outcome }) }),
   portfolio: () => json<Portfolio>('/api/portfolio'),
   trade: (payload: { symbol: string; side: 'BUY' | 'SELL'; quantity: number; investigation_id: string }) => json<Portfolio>('/api/portfolio/trades', { method: 'POST', body: JSON.stringify(payload) }),
   portfolioConfig: (payload: { initial_capital: number; cash_reserve_pct: number; max_position_pct: number; max_drawdown_pct: number }) => json<Portfolio>('/api/portfolio/config', { method: 'PUT', body: JSON.stringify(payload) }),
