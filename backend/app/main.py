@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from .agents.registry import AGENTS
-from .config import DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import CORS_ORIGINS, DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .data_sources.status import provider_status
 from .forecasting import compute_forecast
 from .models import MarketEvent
@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="NexVest Financial Intelligence API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST", "PUT", "OPTIONS"], allow_headers=["Content-Type", "Authorization"])
 
 
 def _investigation_public(item: dict):
