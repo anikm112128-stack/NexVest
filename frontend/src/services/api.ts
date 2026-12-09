@@ -1,4 +1,4 @@
-import type { Activity, Agent, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from '../types'
+import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from '../types'
 
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
@@ -18,6 +18,7 @@ export const api = {
   investigation: (id: string) => json<Investigation>(`/api/investigations/${id}`),
   startInvestigation: (symbol: string) => json<Investigation>('/api/investigations', { method: 'POST', body: JSON.stringify({ symbol }) }),
   evidence: (id?: string) => json<Evidence[]>(`/api/evidence${id ? `?investigation_id=${encodeURIComponent(id)}` : ''}`),
+  researchSearch: (q: string, investigationId?: string) => json<EvidenceSearchResult>(`/api/research/search?q=${encodeURIComponent(q)}${investigationId ? `&investigation_id=${encodeURIComponent(investigationId)}` : ''}`),
   forecasts: () => json<Forecast[]>('/api/forecasts'),
   resolveForecast: (id: string, outcome: 'up' | 'range' | 'down') => json<Forecast>(`/api/forecasts/${id}/outcome`, { method: 'POST', body: JSON.stringify({ outcome }) }),
   portfolio: () => json<Portfolio>('/api/portfolio'),

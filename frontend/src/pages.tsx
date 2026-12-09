@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import type { Activity as ActivityItem, Agent, AgentOutput, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from './types'
 import { Change, DemoTag, inr, number, Sparkline } from './components/Widgets'
 import { EvidenceGraph } from './components/EvidenceGraph'
+import { EvidenceSearch } from './components/EvidenceSearch'
 import { AgentNetwork } from './components/AgentNetwork'
 import { PageId } from './components/Sidebar'
 
@@ -58,7 +59,12 @@ function DebateCard({ title, tone, result }: { title: string; tone: string; resu
 
 export function AgentNetworkPage({ agents, events, connected }: { agents: Agent[]; events: ActivityItem[]; connected: boolean }) { return <AgentNetwork agents={agents} events={events} connected={connected} /> }
 
-export function EvidencePage({ evidence, selected }: { evidence: Evidence[]; selected?: Investigation }) { return <EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} /> }
+export function EvidencePage({ evidence, selected }: { evidence: Evidence[]; selected?: Investigation }) {
+  return <div className="page-shell">
+    <EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} />
+    <EvidenceSearch investigationId={selected?.id} />
+  </div>
+}
 
 export function RumourPage({ data, loading }: { data: RumourData | null; loading: boolean }) {
   const nodes = ['First post · origin unknown', 'Copy 02 · similar phrase', 'Copy 03 · similar phrase', 'Copy 04 · similar phrase']
