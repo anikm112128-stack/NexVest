@@ -5,12 +5,12 @@ from uuid import uuid4
 
 from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
-from .config import VECTOR_SEARCH_ENABLED
+from .config import AGENT_STEP_DELAY_SECONDS, VECTOR_SEARCH_ENABLED
 from .database import engine
 from .forecasting import compute_forecast
 from .research.embeddings import embed_texts
 from .rumour_detection import analyze_rumour_demo
-from .store import now_iso
+from .store import MAX_EVENT_HISTORY, now_iso
 
 log = logging.getLogger("nexvest.orchestration")
 
@@ -36,7 +36,10 @@ class Orchestrator:
         self.store.bus.publish(investigation_id, event)
         investigation = self.store.investigations.get(investigation_id)
         if investigation is not None:
-            investigation.setdefault("events", []).append(event)
+            history = investigation.setdefault("events", [])
+            history.append(event)
+            if len(history) > MAX_EVENT_HISTORY:
+                del history[:-MAX_EVENT_HISTORY]
             investigation["updated_at"] = event["timestamp"]
         return event
 
@@ -45,10 +48,14 @@ class Orchestrator:
         self.store.agent_states[agent_id] = "working"
         started_at = now_iso()
         self._emit(investigation_id, "agent.started", f"{agent['name']} started: {task}", agent_id, {"task": task, "started_at": started_at})
-        await asyncio.sleep(.28)
+        if AGENT_STEP_DELAY_SECONDS:
+            await asyncio.sleep(AGENT_STEP_DELAY_SECONDS)
         result = await execute_agent(agent_id, context)
         self.store.agent_states[agent_id] = "complete"
-        self.store.agent_outputs[f"{investigation_id}:{agent_id}"] = result
+        output_key = f"{investigation_id}:{agent_id}"
+        self.store.agent_outputs[output_key] = result
+        while len(self.store.agent_outputs) > 200:
+            self.store.agent_outputs.pop(next(iter(self.store.agent_outputs)))
         self.store.save_agent_execution(investigation_id, agent_id, task, result, started_at)
         self._emit(investigation_id, "agent.completed", f"{agent['name']}: {result['finding']}", agent_id, {"task": task, "result": result})
         return result
