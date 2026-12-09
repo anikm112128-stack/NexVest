@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { MotionConfig, motion } from 'framer-motion'
 import { ArrowRight, Check, ChevronRight, CircleAlert, Play, Presentation, X } from 'lucide-react'
 import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
@@ -169,7 +169,7 @@ export default function App() {
   const currentEvents = socketEvents.length ? socketEvents : selected?.events ?? []
   const currentEvidence = evidence
 
-  return <div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
+  return <MotionConfig reducedMotion="user"><div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
     <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} events={socketEvents} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
       <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
@@ -186,5 +186,5 @@ export default function App() {
     </div>
     {presentation && <aside className="presentation-dock"><div className="presentation-head"><div><span className="eyebrow">COMPETITION FLOW</span><b>Research demonstration</b></div><button aria-label="Close presenter mode" onClick={() => setPresentation(false)}><X size={16} /></button></div><div className="presentation-progress"><i style={{ width: `${((presentationStep + 1) / presentationSteps.length) * 100}%` }} /></div><div className="presentation-steps">{presentationSteps.map((step, idx) => <button key={step.title} className={`${idx === presentationStep ? 'present-step-active' : ''} ${stepDone(step) ? 'present-step-done' : ''}`} onClick={() => { setPresentationStep(idx); setPage(step.page) }}><span>{stepDone(step) ? <Check size={12} /> : String(idx + 1).padStart(2, '0')}</span>{step.title}{idx === presentationStep && <ChevronRight size={13} />}</button>)}</div><div className="presentation-current"><Presentation size={14} /><p>{presentationSteps[presentationStep].title}</p></div><div className="presentation-actions"><button onClick={() => { setPresentationStep(0); void startInvestigation('SIM:NVST') }}><Play size={13} />Restart case</button><button className="present-next" onClick={nextPresentationStep}>Next step <ArrowRight size={13} /></button></div></aside>}
     {toast && <div className="toast" role="status"><CircleAlert size={15} /><span>{toast}</span><button onClick={() => setToast(undefined)} aria-label="Dismiss message"><X size={14} /></button></div>}
-  </div>
+  </div></MotionConfig>
 }
