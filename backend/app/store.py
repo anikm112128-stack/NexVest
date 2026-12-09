@@ -11,6 +11,7 @@ from .agents.registry import AGENTS
 from .config import DEMO_COMPANY, DEMO_PRICE, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import Base, SessionLocal, engine
 from .portfolio.risk import assess_buy
+from .verification.checker import classify_demo_claim
 from .models import (
     AgentExecution, Company, Debate, Evidence as EvidenceRow, Forecast as ForecastRow,
     Holding, Investigation as InvestigationRow, Portfolio as PortfolioRow,
@@ -148,7 +149,8 @@ class Store:
                 db.add(SourceRow(id=source_id, investigation_id=investigation_id, label=evidence["source"], source_type=evidence["type"], source_date=evidence["date"], provenance="synthetic_demo", content_hash=hashlib.sha256(evidence["detail"].encode("utf-8")).hexdigest()))
                 db.add(EvidenceRow(id=evidence["id"], investigation_id=investigation_id, label=evidence["label"], evidence_type=evidence["type"], verification_status=evidence["status"], source_id=source_id, detail=evidence["detail"], agent_id=evidence.get("agent")))
                 if evidence["type"] in {"claim", "metric", "risk"}:
-                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=evidence["status"], observed_fact=True))
+                    classification = classify_demo_claim({"provenance": "synthetic_demo"}, source_available=source_id is not None)
+                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=classification["status"], observed_fact=False))
                 db.commit()
         except Exception:
             log.exception("Could not persist evidence")
