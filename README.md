@@ -31,6 +31,22 @@ cd backend
 python -m unittest tests.test_primary_flows -v
 ```
 
+## What the demo covers
+
+- **Investigation workspace** - eight backend specialists (CIO, research, bull, bear, forensic, red team, forecasting, portfolio) publish their actual execution events over a WebSocket.
+- **Evidence graph + grounded retrieval** - provenance filters on the graph, and a retrieval panel backed by `/api/research/search` (local lexical search by default, pgvector when configured).
+- **Prediction court** - forecasts are append-only; recording an observed outcome computes a three-outcome Brier score.
+- **Paper portfolio** - risk limits, append-only valuation marks, max drawdown from recorded marks, and research-gated paper trades.
+- **Scenario lab** - hypothetical market shocks append a new forecast instead of overwriting the prior record.
+
+## Security posture
+
+- CORS is restricted to the local Vite origins; responses carry nosniff, frame-deny, no-referrer and a restrictive CSP header.
+- WebSocket handshakes from foreign origins are rejected.
+- Inputs are bounded by Pydantic schemas and query limits.
+- Provider keys stay in the backend environment (`.env` is git-ignored), and retrieved text is treated as untrusted data before it reaches a model.
+- Dependencies are checked with `pnpm audit` and `pip-audit`.
+
 ## Notes
 
 - Synthetic quotes use the `SIM` exchange prefix and a visible demo watermark.
