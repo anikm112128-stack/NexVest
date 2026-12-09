@@ -171,7 +171,7 @@ export default function App() {
 
   return <div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
+    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} events={socketEvents} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
       <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
         {page === 'command' && <DashboardPage dashboard={dashboard} investigations={investigations} selectedId={selectedId} onSelect={id => { selectInvestigation(id); setPage('investigations') }} onStart={() => void startInvestigation()} loading={loading} onNavigate={setPage} startBusy={startBusy} />}
         {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} connected={streamState === 'connected'} onStart={() => void startInvestigation()} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
