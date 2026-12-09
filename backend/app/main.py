@@ -36,13 +36,35 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="NexVest Financial Intelligence API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
 
+INDEX_SNAPSHOT = [
+    {"name": "NIFTY 50", "symbol": "NIFTY", "value": 24682.4, "change_pct": .42, "previous_close": 24579.2, "history": [24290, 24380, 24310, 24440, 24410, 24570, 24510, 24620, 24580, 24682], "provenance": "Synthetic demo sample — not a market quote"},
+    {"name": "SENSEX", "symbol": "SENSEX", "value": 81128.6, "change_pct": .36, "previous_close": 80837.5, "history": [79980, 80120, 80050, 80380, 80210, 80550, 80400, 80720, 80630, 81128], "provenance": "Synthetic demo sample — not a market quote"},
+    {"name": "BANK NIFTY", "symbol": "BANKNIFTY", "value": 52840.2, "change_pct": -.18, "previous_close": 52935.5, "history": [53220, 53120, 53310, 53050, 53240, 52980, 53100, 52880, 53010, 52840], "provenance": "Synthetic demo sample — not a market quote"},
+]
+DEMO_NEWS = [
+    {"title": "DEMO CASE · Backlog growth claim circulated without primary-source citation", "source": "Fictional scenario record", "time": "Scenario · T+00:04", "relevance": 91, "status": "UNVERIFIED", "kind": "rumour"},
+    {"title": "DEMO CASE · Synthetic margin compression flagged against revenue growth", "source": "NexVest demo dataset", "time": "Scenario · T+00:02", "relevance": 84, "status": "INTERNAL CHECK ONLY", "kind": "forensic"},
+    {"title": "DEMO CASE · Primary exchange disclosure unavailable in offline mode", "source": "Source availability monitor", "time": "Scenario · T+00:01", "relevance": 76, "status": "UNAVAILABLE", "kind": "system"},
+]
+
 
 def _investigation_public(item: dict):
     return {**item, "events": item.get("events", [])}
 
 
+def _latest_agent_output(agent_id: str):
+    return next((output for key, output in reversed(list(store.agent_outputs.items())) if key.endswith(f":{agent_id}")), None)
+
+
 def _agent_public(agent: dict):
-    return {**agent, "status": store.agent_states.get(agent["id"], "idle"), "task": "Executing a backend research step" if store.agent_states.get(agent["id"]) == "working" else "Awaiting investigation", "last_output": next((v.get("finding") for k, v in reversed(list(store.agent_outputs.items())) if k.endswith(":" + agent["id"])), None)}
+    state = store.agent_states.get(agent["id"], "idle")
+    return {**agent, "status": state, "task": "Executing a backend research step" if state == "working" else "Awaiting investigation", "last_output": _latest_agent_output(agent["id"])}
+
+
+def _evidence_rows(investigation_id: str | None = None) -> list[dict]:
+    if investigation_id:
+        return store.evidence.get(investigation_id, [])
+    return [row for values in store.evidence.values() for row in values]
 
 
 @app.get("/api/health")
@@ -62,17 +84,9 @@ def dashboard():
     return {
         "mode": "SYNTHETIC DEMONSTRATION",
         "market_status": "NO LIVE FEED · SIMULATION ONLY",
-        "indices": [
-            {"name": "NIFTY 50", "symbol": "NIFTY", "value": 24682.4, "change_pct": .42, "previous_close": 24579.2, "history": [24290, 24380, 24310, 24440, 24410, 24570, 24510, 24620, 24580, 24682], "provenance": "Synthetic demo sample — not a market quote"},
-            {"name": "SENSEX", "symbol": "SENSEX", "value": 81128.6, "change_pct": .36, "previous_close": 80837.5, "history": [79980, 80120, 80050, 80380, 80210, 80550, 80400, 80720, 80630, 81128], "provenance": "Synthetic demo sample — not a market quote"},
-            {"name": "BANK NIFTY", "symbol": "BANKNIFTY", "value": 52840.2, "change_pct": -.18, "previous_close": 52935.5, "history": [53220, 53120, 53310, 53050, 53240, 52980, 53100, 52880, 53010, 52840], "provenance": "Synthetic demo sample — not a market quote"},
-        ],
+        "indices": INDEX_SNAPSHOT,
         "stats": {"active_investigations": active_investigations, "active_agents": active_agents, "portfolio_value": portfolio["value"], "portfolio_pnl": portfolio["unrealized_pnl"] + portfolio["realized_pnl"], "research_confidence": latest_confidence},
-        "news": [
-            {"title": "DEMO CASE · Backlog growth claim circulated without primary-source citation", "source": "Fictional scenario record", "time": "Scenario · T+00:04", "relevance": 91, "status": "UNVERIFIED", "kind": "rumour"},
-            {"title": "DEMO CASE · Synthetic margin compression flagged against revenue growth", "source": "NexVest demo dataset", "time": "Scenario · T+00:02", "relevance": 84, "status": "INTERNAL CHECK ONLY", "kind": "forensic"},
-            {"title": "DEMO CASE · Primary exchange disclosure unavailable in offline mode", "source": "Source availability monitor", "time": "Scenario · T+00:01", "relevance": 76, "status": "UNAVAILABLE", "kind": "system"},
-        ],
+        "news": DEMO_NEWS,
         "investigations": [_investigation_public(item) for item in all_items[:6]],
         "activity": activities,
         "note": "All dashboard values and scenario records are synthetic. Live market feeds and official company disclosures are not connected.",
@@ -89,7 +103,7 @@ def agent_detail(agent_id: str):
     agent = next((agent for agent in AGENTS if agent["id"] == agent_id), None)
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent not found")
-    output = next((v for k, v in reversed(list(store.agent_outputs.items())) if k.endswith(":" + agent_id)), None)
+    output = _latest_agent_output(agent_id)
     events = [e for item in store.investigations.values() for e in item.get("events", []) if e.get("agent_id") == agent_id][-12:]
     return {**_agent_public(agent), "output": output, "activity": events}
 
@@ -130,10 +144,7 @@ def investigation_detail(investigation_id: str):
 
 @app.get("/api/evidence")
 def evidence(investigation_id: str | None = None):
-    if investigation_id:
-        return store.evidence.get(investigation_id, [])
-    rows = [row for values in store.evidence.values() for row in values]
-    return rows
+    return _evidence_rows(investigation_id)
 
 
 @app.get("/api/forecasts")
@@ -153,7 +164,7 @@ def data_sources():
 
 @app.get("/api/research/search")
 async def research_search(q: str, investigation_id: str | None = None):
-    rows = store.evidence.get(investigation_id, []) if investigation_id else [row for values in store.evidence.values() for row in values]
+    rows = _evidence_rows(investigation_id)
     if VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql":
         try:
             embedded = await embed_texts([q])
