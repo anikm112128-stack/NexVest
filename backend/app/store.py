@@ -206,6 +206,29 @@ class Store:
             return [f for f in self.forecasts if f["investigation_id"] == investigation_id]
         return self.forecasts[:]
 
+    def record_forecast_outcome(self, forecast_id: str, outcome: str) -> dict:
+        forecast = next((f for f in self.forecasts if f["id"] == forecast_id), None)
+        if forecast is None:
+            raise KeyError(forecast_id)
+        if forecast.get("outcome"):
+            raise ValueError("This forecast already has a recorded outcome.")
+        probabilities = forecast["probabilities"]
+        observed = {"up": {"up_5"}, "range": {"range_5"}, "down": {"down_5"}}[outcome]
+        brier = sum((probabilities[key] - (1 if key in observed else 0)) ** 2 for key in ("up_5", "range_5", "down_5"))
+        forecast["outcome"] = outcome
+        forecast["brier_score"] = round(brier, 4)
+        if self.database_status == "connected":
+            try:
+                with SessionLocal() as db:
+                    row = db.get(ForecastRow, forecast_id)
+                    if row:
+                        row.outcome = outcome
+                        row.brier_score = forecast["brier_score"]
+                        db.commit()
+            except Exception:
+                log.exception("Could not persist forecast outcome")
+        return forecast
+
     def portfolio_snapshot(self):
         with SessionLocal() as db:
             portfolio = self._paper_portfolio(db)

@@ -24,3 +24,7 @@ class PortfolioConfig(BaseModel):
     cash_reserve_pct: float = Field(ge=5, le=80)
     max_position_pct: float = Field(ge=1, le=50)
     max_drawdown_pct: float = Field(ge=1, le=40)
+
+
+class ForecastOutcome(BaseModel):
+    outcome: Literal["up", "range", "down"]

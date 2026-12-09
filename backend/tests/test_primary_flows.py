@@ -98,6 +98,16 @@ class PrimaryFlowTests(unittest.TestCase):
                 portfolio_config(PortfolioConfig(initial_capital=2_000_000, cash_reserve_pct=15, max_position_pct=10, max_drawdown_pct=12))
             self.assertEqual(locked.exception.status_code, 409)
             self.assertEqual(dashboard()["stats"]["portfolio_value"], 1_000_000)
+
+            forecast_id = investigation["forecast"]["id"]
+            probabilities = investigation["forecast"]["probabilities"]
+            resolved = store.record_forecast_outcome(forecast_id, "range")
+            self.assertEqual(resolved["outcome"], "range")
+            self.assertEqual(resolved["brier_score"], round(probabilities["up_5"] ** 2 + (probabilities["range_5"] - 1) ** 2 + probabilities["down_5"] ** 2, 4))
+            with self.assertRaises(ValueError):
+                store.record_forecast_outcome(forecast_id, "up")
+            with self.assertRaises(KeyError):
+                store.record_forecast_outcome("missing-forecast", "up")
         finally:
             asyncio.sleep, asyncio.gather = original_sleep, original_gather
             store.bus.unsubscribe(investigation_id, queue)

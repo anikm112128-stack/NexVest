@@ -14,7 +14,7 @@ from .data_sources.status import provider_status
 from .models import MarketEvent
 from .orchestration import Orchestrator
 from .rumour_detection import analyze_rumour_demo
-from .schemas import InvestigationCreate, PortfolioConfig, ShockCreate, TradeCreate
+from .schemas import ForecastOutcome, InvestigationCreate, PortfolioConfig, ShockCreate, TradeCreate
 from .store import Store
 from .research.retrieval import lexical_evidence_search
 from .research.embeddings import embed_texts
@@ -163,6 +163,16 @@ def evidence(investigation_id: str | None = Query(default=None, max_length=64)):
 @app.get("/api/forecasts")
 def forecasts(investigation_id: str | None = Query(default=None, max_length=64)):
     return store.forecasts_for(investigation_id)
+
+
+@app.post("/api/forecasts/{forecast_id}/outcome")
+def resolve_forecast(forecast_id: str, payload: ForecastOutcome):
+    try:
+        return store.record_forecast_outcome(forecast_id, payload.outcome)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Forecast not found in this session.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/rumours")
