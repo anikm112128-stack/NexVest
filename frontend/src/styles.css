@@ -36,3 +36,6 @@
 
 /* Notification events */
 .pop-events{max-height:250px;overflow:auto;margin-top:8px}.pop-event{display:flex;gap:8px;padding:7px 0;border-top:1px solid #232f42}.pop-event>div{min-width:0}.pop-event b{display:block;font-size:9px;color:#c6d3e6}.pop-event p{margin:2px 0;color:#8b98ab;font-size:8px;line-height:1.45}.pop-event small{color:#66738a;font:7px var(--mono)}.pop-event .status-led{margin-top:4px}
+
+/* Report export */
+.report-export{margin-left:auto;display:inline-flex;align-items:center;gap:5px;border:1px solid #3d5278;background:#17243a;color:#9fb9ef;padding:4px 8px;font-size:8px}

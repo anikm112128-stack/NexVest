@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, ArrowDownRight, ArrowUpRight, BadgeCheck, BookOpenText, CalendarClock, Check, ChevronRight, CircleAlert, Clock3, Database, FileQuestion, FileSearch, FileWarning, Filter, Info, Landmark, LockKeyhole, Radio, RefreshCw, Scale, ShieldAlert, Sparkles, TrendingDown, TrendingUp, WalletCards, Zap } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowUpRight, BadgeCheck, BookOpenText, CalendarClock, Check, ChevronRight, CircleAlert, Clock3, Database, Download, FileQuestion, FileSearch, FileWarning, Filter, Info, Landmark, LockKeyhole, Radio, RefreshCw, Scale, ShieldAlert, Sparkles, TrendingDown, TrendingUp, WalletCards, Zap } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Activity as ActivityItem, Agent, AgentOutput, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from './types'
 import { Change, DemoTag, inr, number, Sparkline } from './components/Widgets'
@@ -34,6 +34,15 @@ export function DashboardPage({ dashboard, investigations, selectedId, onSelect,
 
 function ActivityRow({ event, onClick }: { event: ActivityItem; onClick: () => void }) { return <button className="activity-table-row" onClick={onClick}><span className="activity-agent"><span className="agent-letter">{(event.agent_name ?? 'N').split(' ').map(x => x[0]).join('').slice(0, 2)}</span><b>{event.agent_name ?? 'System'}</b></span><span className="activity-message">{event.message}</span><span className="activity-time">{time(event.timestamp)}</span><span className="event-kind">{event.kind.replaceAll('.', ' ')}</span></button> }
 
+function downloadJson(filename: string, payload: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
 export function InvestigationsPage({ investigations, selected, evidence, connected, onStart, onSelect, startBusy, loading }: { investigations: Investigation[]; selected?: Investigation; evidence: Evidence[]; connected: boolean; onStart: () => void; onSelect: (id: string) => void; startBusy: boolean; loading: boolean }) {
   const report = selected?.report
   const [tab, setTab] = useState('overview')
@@ -50,7 +59,7 @@ export function InvestigationsPage({ investigations, selected, evidence, connect
         {tab === 'debate' && <div className="debate-grid"><DebateCard title="Bull Analyst" tone="positive" result={report?.bull} /><DebateCard title="Bear Analyst" tone="negative" result={report?.bear} />{!report && <EmptyInline text="Bull and Bear agents have not completed their independent analysis." />}</div>}
         {tab === 'verification' && <div className="verification-content"><div className="verification-banner"><ShieldAlert size={19} /><div><b>External verification unavailable</b><p>Forensic agent reconciles the packet internally. No official exchange filing was retrieved, so nothing here is represented as externally verified.</p></div><span className="verify-tag verify-amber">UNVERIFIED</span></div><div className="verification-records">{evidence.map(item => <div className="verification-record" key={item.id}><FileWarning size={16} /><span><b>{item.label}</b><small>{item.source} · {item.date}</small></span><span className="verify-tag">{shortStatus(item.status)}</span></div>)}</div></div>}
         {tab === 'forecast' && <ForecastBlock forecast={selected.forecast} />}
-        {tab === 'report' && <div className="final-report">{report ? <><div className="decision-ribbon"><Scale size={17} /><div><span>CHIEF INTELLIGENCE OFFICER / RESEARCH OUTCOME</span><b>{String(report.decision)}</b></div><DemoTag label="NOT INVESTMENT ADVICE" /></div><h3>Evidence gate: primary-source review required</h3><p>{String(report.summary)}</p><div className="report-caveats">{(report.limitations as string[] ?? []).map(text => <div key={text}><Info size={13} />{text}</div>)}</div></> : <EmptyInline text="The CIO report will appear after all specialist stages have returned." />}</div>}
+        {tab === 'report' && <div className="final-report">{report ? <><div className="decision-ribbon"><Scale size={17} /><div><span>CHIEF INTELLIGENCE OFFICER / RESEARCH OUTCOME</span><b>{String(report.decision)}</b></div><DemoTag label="NOT INVESTMENT ADVICE" /><button className="subtle-link report-export" onClick={() => downloadJson(`nexvest-${selected.id.slice(0, 8)}-report.json`, { investigation_id: selected.id, symbol: selected.symbol, company: selected.company, exported_at: new Date().toISOString(), report: selected.report, forecast: selected.forecast })}><Download size={13} />Export JSON</button></div><h3>Evidence gate: primary-source review required</h3><p>{String(report.summary)}</p><div className="report-caveats">{(report.limitations as string[] ?? []).map(text => <div key={text}><Info size={13} />{text}</div>)}</div></> : <EmptyInline text="The CIO report will appear after all specialist stages have returned." />}</div>}
       </> : <div className="case-empty"><div className="case-empty-mark"><FileSearch size={25} /></div><h2>No investigation selected</h2><p>Start the demo case to launch the complete eight-agent evidence workflow.</p><button className="primary-btn" onClick={onStart} disabled={startBusy}><Sparkles size={15} />Start demo investigation</button></div>}</section></div>
   </div>
 }
