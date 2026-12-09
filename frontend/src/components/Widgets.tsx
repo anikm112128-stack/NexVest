@@ -1,8 +1,20 @@
 import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 
-export const inr = (n: number, digits = 2) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n)
-export const number = (n: number, digits = 2) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n)
+const inrFormats = new Map<number, Intl.NumberFormat>()
+const numberFormats = new Map<number, Intl.NumberFormat>()
+
+const formatWith = (cache: Map<number, Intl.NumberFormat>, options: Intl.NumberFormatOptions, digits: number, value: number) => {
+  let format = cache.get(digits)
+  if (!format) {
+    format = new Intl.NumberFormat('en-IN', { ...options, maximumFractionDigits: digits, minimumFractionDigits: digits })
+    cache.set(digits, format)
+  }
+  return format.format(value)
+}
+
+export const inr = (n: number, digits = 2) => formatWith(inrFormats, { style: 'currency', currency: 'INR' }, digits, n)
+export const number = (n: number, digits = 2) => formatWith(numberFormats, {}, digits, n)
 export function Sparkline({ values, positive = true }: { values: number[]; positive?: boolean }) {
   const data = values.map((value, idx) => ({ idx, value }))
   const color = positive ? 'var(--green)' : 'var(--red)'
