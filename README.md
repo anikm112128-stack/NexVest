@@ -489,3 +489,11 @@ For substantial changes, open an issue or discussion first so the proposed appro
 ## License
 
 No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
+
+## Dataset and challenge disclosures
+
+- The PromptWaves Participant Handbook provides requirements and an illustrative forecast sentence; it does not include a company or market dataset. Its “62% to beat the index in 4 weeks” example is not used as a forecast.
+- `backend/app/data_sources/demo_returns.csv` is NexVest's explicitly synthetic 50-session example dataset. It pairs fictional asset returns with a fictional NIFTY comparison series. It is not market history.
+- The forecasting service evaluates 20-session rolling windows and reports empirical probabilities of beating the comparison index by more than 2 percentage points, tracking within ±2 points, or trailing by more than 2 points. Hypothetical shocks affect only the fictional asset series and produce new forecast records.
+- The handbook lists yfinance, Upstox, NSE MCP, and unofficial NSE packages as possible providers. None is connected in this build. Live market, filing, and news retrieval are reported as unavailable.
+- The judging feed can add a hypothetical event, unverified claim, or poisoned document to a case and rerun its specialist review. Submitted text is untrusted and remains unverified without a primary source.

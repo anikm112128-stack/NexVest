@@ -42,7 +42,12 @@ export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', f
       { id: 'agent-red', label: 'Red Team', type: 'agent', position: { x: 710, y: 478 } },
     ]
     supplemental.forEach(item => list.push({ ...baseNode(item.id, item.label, item.type, item.position), data: { id: item.id, label: item.label, type: item.type, kindLabel: item.type, status: 'recorded' } }))
-    if (forecast) list.push({ ...baseNode('forecast', `+5% ${Math.round(forecast.probabilities.up_5 * 100)}% · range ${Math.round(forecast.probabilities.range_5 * 100)}% · −5% ${Math.round(forecast.probabilities.down_5 * 100)}%`, 'forecast', { x: 935, y: 478 }), style: { background: '#151e30', border: '1px solid #496398', color: '#c8d8f8', padding: 10, width: 215 }, data: { id: 'forecast', label: `Empirical forecast · ${forecast.horizon_days} sessions`, type: 'forecast', kindLabel: 'forecast', status: forecast.data_mode } })
+    if (forecast) {
+      const relative = forecast.benchmark_probabilities
+      const forecastText = relative ? `Beat NIFTY ${Math.round(relative.beat_index * 100)}% · track ${Math.round(relative.track_index * 100)}% · trail ${Math.round(relative.lag_index * 100)}%` : `Rise ${Math.round(forecast.probabilities.up_5 * 100)}% · range ${Math.round(forecast.probabilities.range_5 * 100)}% · fall ${Math.round(forecast.probabilities.down_5 * 100)}%`
+      list.push({ id: 'dataset-forecast', type: 'default', position: { x: 930, y: 340 }, data: { label: 'demo_returns.csv · 50 synthetic pairs' }, style: { background: '#111925', border: '1px solid #334156', color: '#aeb9cc', fontSize: 9, padding: 9, borderRadius: 3, width: 205 } })
+      list.push({ ...baseNode('forecast', forecastText, 'forecast', { x: 935, y: 478 }), style: { background: '#151e30', border: '1px solid #496398', color: '#c8d8f8', padding: 10, width: 215 }, data: { id: 'forecast', label: `Empirical forecast · ${forecast.horizon_days} sessions`, type: 'forecast', kindLabel: 'forecast', status: forecast.data_mode } })
+    }
     if (report) {
       list.push({ ...baseNode('cio', 'Chief Intelligence Officer', 'agent', { x: 1200, y: 478 }), style: { background: '#182338', border: '1px solid #526da0', color: '#c4d5f7', padding: 10, width: 190 }, data: { id: 'cio', label: 'Chief Intelligence Officer', type: 'agent', kindLabel: 'agent', status: 'evidence gated' } })
       list.push({ ...baseNode('conclusion', String(report.decision ?? 'Research conclusion'), 'conclusion', { x: 1440, y: 478 }), style: { background: '#211e17', border: '1px solid #73603a', color: '#e0c680', padding: 10, width: 190 }, data: { id: 'conclusion', label: String(report.decision ?? 'Research conclusion'), type: 'conclusion', kindLabel: 'decision', status: 'primary-source gate' } })
@@ -59,7 +64,10 @@ export function EvidenceGraph({ evidence, company = 'NexVest Demo Industries', f
         ...(item.type === 'rumour' && report?.red_team ? [{ id: `red-link-${item.id}`, source: 'agent-red', target: item.id, label: 'CHALLENGED', style: { stroke: '#795246' }, labelStyle: { fill: '#c4937e', fontSize: 7 }, type: 'smoothstep' } as Edge] : []),
       ]
     })
-    if (forecast) links.push({ id: 'company-forecast', source: 'company', target: 'forecast', label: 'FORECASTS', style: { stroke: '#5273b0' }, labelStyle: { fill: '#88a4dc', fontSize: 8 }, type: 'smoothstep' })
+    if (forecast) {
+      links.push({ id: 'company-forecast', source: 'company', target: 'forecast', label: 'FORECASTS', style: { stroke: '#5273b0' }, labelStyle: { fill: '#88a4dc', fontSize: 8 }, type: 'smoothstep' })
+      links.push({ id: 'dataset-forecast-link', source: 'dataset-forecast', target: 'forecast', label: 'SAMPLE DATA', style: { stroke: '#34445e' }, labelStyle: { fill: '#748198', fontSize: 7 }, type: 'smoothstep' })
+    }
     if (forecast && report) links.push({ id: 'forecast-cio', source: 'forecast', target: 'cio', label: 'INFORMS', style: { stroke: '#5273b0' }, labelStyle: { fill: '#88a4dc', fontSize: 8 }, type: 'smoothstep' })
     if (report) links.push({ id: 'cio-decision', source: 'cio', target: 'conclusion', label: 'EVIDENCE GATE', style: { stroke: '#7b6944' }, labelStyle: { fill: '#d1b873', fontSize: 8 }, type: 'smoothstep' })
     return links

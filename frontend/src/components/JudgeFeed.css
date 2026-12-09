@@ -1,0 +1,30 @@
+.judge-feed-panel{margin-bottom:14px;padding:18px 20px}
+.judge-feed-panel .panel-head{align-items:flex-start}
+.judge-feed-examples{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:15px 0 12px;padding:10px 0;border-top:1px solid #263247;border-bottom:1px solid #263247}
+.judge-feed-examples>span{margin-right:5px;color:#79869a;font:9px 'DM Mono',monospace;letter-spacing:.1em}
+.judge-feed-examples button{border:1px solid #34425a;background:#111925;color:#aebbd0;padding:6px 9px;font-size:10px;cursor:pointer}
+.judge-feed-examples button:hover{border-color:#5b8cff;color:#e4ebf7}
+.judge-feed-form{display:grid;grid-template-columns:190px minmax(220px,1fr);gap:11px 14px}
+.judge-feed-form>label{display:grid;gap:6px;color:#aeb9ca;font-size:10px;letter-spacing:.03em}
+.judge-feed-form input,.judge-feed-form select,.judge-feed-form textarea{width:100%;border:1px solid #29364b;background:#0e141f;color:#e4eaf4;padding:9px 10px;font:11px 'DM Sans',sans-serif;outline:none}
+.judge-feed-form textarea{resize:vertical;min-height:68px;line-height:1.45}
+.judge-feed-form input:focus,.judge-feed-form select:focus,.judge-feed-form textarea:focus{border-color:#5b8cff}
+.judge-content-field{grid-column:1/-1}
+.judge-content-field small{color:#728099;font-size:9px}
+.judge-feed-submit{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:2px}
+.judge-feed-submit>span{display:flex;align-items:center;gap:6px;color:#dcad62;font-size:9px}
+.judge-feed-submit button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:160px;border:1px solid #4166a8;background:#182842;color:#d6e3ff;padding:9px 12px;font-size:10px;cursor:pointer}
+.judge-feed-submit button:hover:not(:disabled){background:#203656}
+.judge-feed-submit button:disabled{opacity:.5;cursor:not-allowed}
+.judge-feed-disabled{grid-column:1/-1;margin:0;color:#e8b45c;font-size:10px}
+.judge-feed-records{margin-top:17px;border-top:1px solid #263247;padding-top:12px}
+.judge-feed-records-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;color:#d1d9e7;font-size:10px}
+.judge-feed-records-head small{color:#77849a;font:9px 'DM Mono',monospace}
+.judge-feed-record{display:grid;grid-template-columns:23px minmax(0,1fr) auto;gap:8px;align-items:start;padding:10px 0;border-top:1px solid #202b3c}
+.judge-record-icon{display:grid;place-items:center;width:22px;height:22px;border:1px solid #554631;color:#e8b45c}
+.judge-feed-record>div{min-width:0}
+.judge-feed-record b{color:#dce3ef;font-size:10px}
+.judge-feed-record p{margin:4px 0;color:#8996aa;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.judge-feed-record small{color:#707e94;font-size:9px}
+.judge-feed-empty{color:#77849a;font-size:10px;margin:6px 0 2px}
+@media(max-width:700px){.judge-feed-panel{padding:14px}.judge-feed-form{grid-template-columns:1fr}.judge-content-field,.judge-feed-submit,.judge-feed-disabled{grid-column:1}.judge-feed-submit{align-items:stretch;flex-direction:column}.judge-feed-submit button{width:100%}.judge-feed-record{grid-template-columns:22px minmax(0,1fr)}.judge-feed-record>.verify-tag{grid-column:2;justify-self:start}}

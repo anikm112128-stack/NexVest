@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, Check, ChevronRight, CircleAlert, Play, Presentation, X } from 'lucide-react'
 import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
-import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Investigation, Portfolio } from './types'
+import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Investigation, JudgeFeedInput, Portfolio } from './types'
 import { api, wsUrl } from './services/api'
 import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, MarketPage, PortfolioPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
 
@@ -38,6 +38,7 @@ export default function App() {
   const [tradeBusy, setTradeBusy] = useState(false)
   const [configBusy, setConfigBusy] = useState(false)
   const [shockBusy, setShockBusy] = useState(false)
+  const [feedBusy, setFeedBusy] = useState(false)
   const [shockResult, setShockResult] = useState<Record<string, any>>()
   const [toast, setToast] = useState<string>()
   const [presentation, setPresentation] = useState(false)
@@ -156,6 +157,19 @@ export default function App() {
     finally { setShockBusy(false) }
   }
 
+  const addJudgeFeedItem = async (payload: Omit<JudgeFeedInput, 'investigation_id'>) => {
+    if (!selected || selected.status !== 'completed') { setToast('Select a completed investigation before adding a judge feed item.'); return }
+    setFeedBusy(true)
+    try {
+      const result = await api.addFeedItem({ ...payload, investigation_id: selected.id })
+      setInvestigations(previous => previous.map(item => item.id === selected.id ? { ...item, status: 'running' } : item))
+      setToast('Judge item added as untrusted input. Specialist agents are rerunning on the backend.')
+      void refresh(false)
+      return result
+    } catch (error) { setToast(error instanceof Error ? error.message : 'Could not add the judge feed item.') }
+    finally { setFeedBusy(false) }
+  }
+
   const saveConfig = async (payload: { initial_capital: number; cash_reserve_pct: number; max_position_pct: number; max_drawdown_pct: number }) => {
     setConfigBusy(true)
     try { const next = await api.portfolioConfig(payload); setPortfolio(next); setToast('Paper portfolio controls saved on the backend.') }
@@ -182,16 +196,17 @@ export default function App() {
   const currentEvidence = selectedId ? evidence.filter(row => !selected || selected.id === selectedId) : evidence
 
   return <div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
+    <a className="skip-link" href="#main-content">Skip to main content</a>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
-      <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
+    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} onSettings={() => setRoute('settings')} mobileOpen={mobileOpen} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
+      <motion.main id="main-content" key={page} tabIndex={-1} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
         {page === 'command' && <DashboardPage dashboard={dashboard} investigations={investigations} selectedId={selectedId} onSelect={id => { selectInvestigation(id); setPage('investigations') }} onStart={() => void startInvestigation()} loading={loading} onNavigate={setPage} startBusy={startBusy} />}
         {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} agents={agents} connected={streamState === 'connected'} onStart={() => void startInvestigation()} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
         {page === 'agents' && <AgentNetworkPage agents={agents} events={currentEvents} connected={streamState === 'connected'} />}
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
         {page === 'court' && <PredictionCourtPage forecasts={forecasts} investigations={investigations} />}
-        {page === 'market' && <MarketPage dashboard={dashboard} selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} />}
+        {page === 'market' && <MarketPage dashboard={dashboard} selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} onFeedItem={item => void addJudgeFeedItem(item)} feedBusy={feedBusy} />}
         {page === 'portfolio' && <PortfolioPage portfolio={portfolio} selected={selected} onTrade={(side, qty) => void doTrade(side, qty)} busy={tradeBusy} />}
         {page === 'settings' && <SettingsPage health={health} portfolio={portfolio} onSave={payload => void saveConfig(payload)} busy={configBusy} />}
       </motion.main><footer className="app-footer"><span><span className="status-led amber-led" />SYNTHETIC DEMO DATA · NO LIVE NSE/BSE FEED</span><span>Evidence-led research terminal <i>·</i> Paper trading only</span></footer>

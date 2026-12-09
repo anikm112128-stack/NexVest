@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .venv/
+.codex-attachments/
 __pycache__/
 *.py[cod]
 *.tsbuildinfo
