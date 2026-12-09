@@ -24,6 +24,12 @@ def compute_forecast(symbol: str, investigation_id: str, shock: str | None = Non
     down = int(np.sum(windows <= -.05))
     within = len(windows) - up - down
     n = max(1, len(windows))
-    probs = {"up_5": round(up / n, 4), "range_5": round(within / n, 4), "down_5": round(down / n, 4)}
-    assert abs(sum(probs.values()) - 1) < 1e-8
+    counts = {"up_5": up, "range_5": within, "down_5": down}
+    probs = {key: round(count / n, 4) for key, count in counts.items()}
+    # Assign rounding residue to the largest bucket so the displayed distribution
+    # remains exactly 100% without distorting the smaller categories.
+    largest_bucket = max(counts, key=counts.get)
+    probs[largest_bucket] = round(1.0 - sum(value for key, value in probs.items() if key != largest_bucket), 4)
+    if not np.isclose(sum(probs.values()), 1.0, atol=1e-8):
+        raise ArithmeticError("Forecast probabilities must sum to one.")
     return {"id": str(uuid4()), "investigation_id": investigation_id, "symbol": symbol, "horizon_days": horizon, "probabilities": probs, "model": MODEL, "sample_size": n, "issued_at": datetime.now(timezone.utc).isoformat(), "data_mode": "synthetic_demo", "sample_description": "50 fixed synthetic daily returns; 20-observation overlapping windows; empirical frequency; no future observations"}
