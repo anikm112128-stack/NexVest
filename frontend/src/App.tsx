@@ -5,7 +5,8 @@ import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
 import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Investigation, Portfolio } from './types'
 import { api, wsUrl } from './services/api'
-import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, MarketPage, PortfolioPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
+import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, MarketPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
+import PortfolioPage from './PortfolioPage'
 
 const pageTitles: Record<PageId, string> = { command: 'Command centre', investigations: 'Investigations', agents: 'Agent network', evidence: 'Evidence graph', rumours: 'Rumour DNA', court: 'Prediction court', market: 'Market intelligence', portfolio: 'Paper portfolio', settings: 'Settings' }
 const presentationSteps: { title: string; page: PageId; event?: string }[] = [
