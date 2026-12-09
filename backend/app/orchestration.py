@@ -1,0 +1,125 @@
+import asyncio
+import logging
+from datetime import datetime, timezone
+from uuid import uuid4
+
+from .agents.registry import AGENT_BY_ID
+from .agents.provider import execute_agent
+from .config import VECTOR_SEARCH_ENABLED
+from .database import engine
+from .forecasting import compute_forecast
+from .research.embeddings import embed_texts
+from .rumour_detection import analyze_rumour_demo
+from .store import now_iso
+
+log = logging.getLogger("nexvest.orchestration")
+
+DEMO_PACKET = {
+    "symbol": "SIM:NVST", "company": "NexVest Demo Industries", "sector": "Industrials",
+    "metrics": {"revenue_growth_yoy_pct": 11.0, "operating_margin_change_pp": -1.4, "cash_conversion": 0.74, "backlog_growth_yoy_pct": 17.0, "top_customer_concentration_pct": 38.0},
+}
+EVIDENCE_SEEDS = [
+    ("financials", "Revenue +11%; operating margin −1.4 pp; cash conversion 0.74×", "metric", "Synthetic demo dataset · financial worksheet", "2025-09-30", "Fictional scenario figures; internally coherent sample only. Not an official filing or real issuer data."),
+    ("backlog", "Reported demo backlog growth of 17% YoY", "claim", "Synthetic demo dataset · order book worksheet", "2025-09-30", "The demo packet provides no independent backlog conversion evidence."),
+    ("concentration", "Top-customer exposure of 38% in the demo packet", "risk", "Synthetic demo dataset · customer mix worksheet", "2025-09-30", "Concentration statistic is synthetic and is not verified against a real source."),
+    ("rumour", "Repeated demo posts claim a large unannounced contract", "rumour", "Synthetic demo posts · fictional propagation sample", "2025-10-01", "Four similarly worded demo posts lack an origin and independent corroboration. No conclusion of coordinated activity is warranted."),
+    ("source", "No official exchange disclosure supplied", "source", "Source availability record", "2025-10-01", "Primary-source retrieval is unavailable in demo mode; financial claims remain externally unverified."),
+]
+
+
+class Orchestrator:
+    def __init__(self, store):
+        self.store = store
+
+    def _emit(self, investigation_id: str, kind: str, message: str, agent_id: str | None = None, data: dict | None = None):
+        event = {"id": str(uuid4()), "investigation_id": investigation_id, "kind": kind, "agent_id": agent_id, "agent_name": AGENT_BY_ID.get(agent_id, {}).get("name") if agent_id else None, "message": message, "timestamp": now_iso(), "data": data or {}}
+        self.store.bus.publish(investigation_id, event)
+        investigation = self.store.investigations.get(investigation_id)
+        if investigation is not None:
+            investigation.setdefault("events", []).append(event)
+            investigation["updated_at"] = event["timestamp"]
+        return event
+
+    async def _agent(self, investigation_id: str, agent_id: str, task: str, context: dict):
+        agent = AGENT_BY_ID[agent_id]
+        self.store.agent_states[agent_id] = "working"
+        started_at = now_iso()
+        self._emit(investigation_id, "agent.started", f"{agent['name']} started: {task}", agent_id, {"task": task, "started_at": started_at})
+        await asyncio.sleep(.28)
+        result = await execute_agent(agent_id, context)
+        self.store.agent_states[agent_id] = "complete"
+        self.store.agent_outputs[f"{investigation_id}:{agent_id}"] = result
+        self.store.save_agent_execution(investigation_id, agent_id, task, result, started_at)
+        self._emit(investigation_id, "agent.completed", f"{agent['name']}: {result['finding']}", agent_id, {"task": task, "result": result})
+        return result
+
+    async def run(self, investigation_id: str):
+        item = self.store.investigations[investigation_id]
+        self.store.update_investigation(investigation_id, status="running")
+        try:
+            self._emit(investigation_id, "investigation.started", "Demo investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": "synthetic_demo"})
+            await self._agent(investigation_id, "cio", "Set evidence-first research plan", {"evidence_ids": {}})
+
+            evidence_refs = {}
+            for key, label, kind, source, date, detail in EVIDENCE_SEEDS:
+                record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
+                self.store.add_evidence(investigation_id, record)
+                evidence_refs[key] = record["id"]
+                self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
+            try:
+                indexed = await embed_texts([f"{row['label']} {row['detail']}" for row in self.store.evidence[investigation_id]]) if VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql" else None
+            except Exception:
+                log.exception("Evidence embedding failed; continuing with source-linked lexical evidence")
+                indexed = None
+            if indexed:
+                model, vectors = indexed
+                for record, vector in zip(self.store.evidence[investigation_id], vectors):
+                    self.store.save_embedding(record["id"], vector, model)
+            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET, "evidence_ids": evidence_refs}
+            research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
+            bull, bear = await asyncio.gather(
+                self._agent(investigation_id, "bull", "Develop an evidence-led upside thesis", {**packet_context, "research": research}),
+                self._agent(investigation_id, "bear", "Stress-test downside risks and earnings quality", {**packet_context, "research": research}),
+            )
+            self._emit(investigation_id, "debate.opened", "Bull and Bear submissions are in; evidence-linked challenge round opened.", "cio", {"bull": bull, "bear": bear})
+            self.store.save_debate(investigation_id, "bull", bull["rationale"], bull["evidence_ids"])
+            self.store.save_debate(investigation_id, "bear", bear["rationale"], bear["evidence_ids"])
+            await self._agent(investigation_id, "forensic", "Reconcile claims with the supplied source record", {**packet_context, "arguments": [bull, bear]})
+            red = await self._agent(investigation_id, "red_team", "Challenge assumptions and source integrity", {**packet_context, "arguments": [research, bull, bear]})
+            rumour = analyze_rumour_demo()
+            self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
+            forecast = compute_forecast(item["symbol"], investigation_id)
+            self.store.save_forecast(forecast)
+            self._emit(investigation_id, "forecast.recorded", "A pre-outcome empirical scenario forecast was recorded from the disclosed synthetic return sample.", "forecast", {"forecast": forecast})
+            portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
+            cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
+            report = {"summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from synthetic returns, not real-world returns."]}
+            self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
+            self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; primary-source verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
+            self.store.agent_states["cio"] = "complete"
+            log.info("Investigation %s completed", investigation_id)
+        except Exception as exc:
+            log.exception("Investigation %s failed", investigation_id)
+            self.store.agent_states["cio"] = "failed"
+            self.store.update_investigation(investigation_id, status="failed")
+            self._emit(investigation_id, "investigation.failed", "Investigation stopped. Review backend service logs for details.", "cio", {"error": "backend_execution_failed"})
+        finally:
+            for agent_id in self.store.agent_states:
+                if self.store.agent_states[agent_id] in {"working", "complete"}:
+                    self.store.agent_states[agent_id] = "idle"
+
+    async def shock(self, investigation_id: str, kind: str):
+        item = self.store.investigations[investigation_id]
+        before = item.get("forecast")
+        if before is None:
+            raise ValueError("A completed investigation forecast is required before a shock can be applied.")
+        names = {"rbi_rate_hike": "Unexpected RBI rate hike", "crude_spike": "Crude oil price spike", "earnings_miss": "Major earnings miss", "market_drawdown": "Sudden broad market drawdown", "regulatory_change": "Unexpected regulatory change"}
+        self._emit(investigation_id, "shock.started", f"SIMULATION ONLY: applying {names[kind]} to the disclosed synthetic return history.", "cio", {"shock": kind, "before": before})
+        result = await self._agent(investigation_id, "forecast", "Recalculate scenarios under a hypothetical shock", {"shock": kind, "prior_forecast": before})
+        after = compute_forecast(item["symbol"], investigation_id, shock=kind)
+        after["shock"] = kind
+        after["model"] = "empirical-window-frequency-v1 + hypothetical stress shift"
+        self.store.save_forecast(after)
+        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "model_note": "Synthetic daily return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": self.store.portfolio_snapshot()["invested"] * {"rbi_rate_hike": .025, "crude_spike": .03, "earnings_miss": .045, "market_drawdown": .08, "regulatory_change": .035}[kind]}
+        self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": kind, "before": before, "after": after, "impact": impact, "agent_result": result})
+        return {"before": before, "after": after, "impact": impact, "data_mode": "synthetic_demo", "label": "SIMULATION ONLY"}
