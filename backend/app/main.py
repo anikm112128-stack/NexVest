@@ -7,12 +7,10 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
 
 from .agents.registry import AGENTS
-from .config import DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .data_sources.status import provider_status
-from .forecasting import compute_forecast
 from .models import MarketEvent
 from .orchestration import Orchestrator
 from .rumour_detection import analyze_rumour_demo
@@ -49,7 +47,6 @@ def _agent_public(agent: dict):
 
 @app.get("/api/health")
 def health():
-    from .config import AI_PROVIDER
     return {"status": "ok", "mode": "synthetic_demo", "database": store.database_status, "live_market_data": "unavailable", "llm_provider": AI_PROVIDER, "agent_mode": "deterministic demonstration workers" if AI_PROVIDER == "demo" else "configured structured model provider", "data_sources": provider_status(engine.dialect.name, store.database_status == "connected")}
 
 
