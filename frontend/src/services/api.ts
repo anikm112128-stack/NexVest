@@ -25,7 +25,7 @@ export const api = {
   portfolio: () => json<Portfolio>('/api/portfolio'),
   trade: (payload: { symbol: string; side: 'BUY' | 'SELL'; quantity: number; investigation_id: string }) => json<Portfolio>('/api/portfolio/trades', { method: 'POST', body: JSON.stringify(payload) }),
   portfolioConfig: (payload: { initial_capital: number; cash_reserve_pct: number; max_position_pct: number; max_drawdown_pct: number }) => json<Portfolio>('/api/portfolio/config', { method: 'PUT', body: JSON.stringify(payload) }),
-  shock: (kind: string, investigation_id?: string) => json<ShockResult>('/api/market-shock', { method: 'POST', body: JSON.stringify({ kind, investigation_id }) }),
+  shock: (kind: string, investigation_id?: string, severity = 2) => json<ShockResult>('/api/market-shock', { method: 'POST', body: JSON.stringify({ kind, investigation_id, severity }) }),
   rumours: () => json<RumourData>('/api/rumours'),
 }
 

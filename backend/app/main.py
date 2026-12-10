@@ -294,7 +294,7 @@ async def market_shock(payload: ShockCreate):
     if item["status"] != "completed":
         raise HTTPException(status_code=409, detail="Wait for the investigation forecast to be recorded before applying a shock.")
     try:
-        result = await orchestrator.shock(payload.investigation_id, payload.kind)
+        result = await orchestrator.shock(payload.investigation_id, payload.kind, payload.severity)
         if store.database_status == "connected":
             try:
                 with SessionLocal() as db:

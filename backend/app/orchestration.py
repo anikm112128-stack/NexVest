@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import random
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -7,10 +8,11 @@ from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
 from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
-from .forecasting import compute_forecast, daily_returns
+from .forecasting import SYNTHETIC_RETURNS, compute_forecast, daily_returns
 from .research.embeddings import embed_texts
-from .research.price_metrics import max_drawdown, price_metrics
+from .research.price_metrics import price_metrics
 from .rumour_detection import analyze_rumour_demo
+from .scenario import describe_shock
 from .store import now_iso
 
 log = logging.getLogger("nexvest.orchestration")
@@ -31,7 +33,6 @@ EVIDENCE_SEEDS = [
     ("source", "No official exchange disclosure supplied", "source", "Source availability record", "2025-10-01", "Primary-source retrieval is unavailable in demo mode; financial claims remain externally unverified."),
 ]
 SHOCK_NAMES = {"rbi_rate_hike": "Unexpected RBI rate hike", "crude_spike": "Crude oil price spike", "earnings_miss": "Major earnings miss", "market_drawdown": "Sudden broad market drawdown", "regulatory_change": "Unexpected regulatory change"}
-SHOCK_IMPACT_PCT = {"rbi_rate_hike": .025, "crude_spike": .03, "earnings_miss": .045, "market_drawdown": .08, "regulatory_change": .035}
 
 
 class Orchestrator:
@@ -158,18 +159,27 @@ class Orchestrator:
                 if self.store.agent_states[agent_id] in {"working", "complete"}:
                     self.store.agent_states[agent_id] = "idle"
 
-    async def shock(self, investigation_id: str, kind: str):
+    async def shock(self, investigation_id: str, kind: str = "surprise", severity: int = 2):
         item = self.store.investigations[investigation_id]
         before = item.get("forecast")
         if before is None:
             raise ValueError("A completed investigation forecast is required before a shock can be applied.")
+        severity = max(1, min(3, int(severity)))
+        drawn = random.choice(list(SHOCK_NAMES)) if kind == "surprise" else kind
+        if drawn not in SHOCK_NAMES:
+            raise ValueError("Unknown shock scenario.")
+        scale = {1: .5, 2: 1.0, 3: 1.75}[severity]
         names = SHOCK_NAMES
-        self._emit(investigation_id, "shock.started", f"SIMULATION ONLY: applying {names[kind]} to the disclosed synthetic return history.", "cio", {"shock": kind, "before": before})
-        result = await self._agent(investigation_id, "forecast", "Recalculate scenarios under a hypothetical shock", {"shock": kind, "prior_forecast": before})
-        after = compute_forecast(item["symbol"], investigation_id, shock=kind)
-        after["shock"] = kind
+        self._emit(investigation_id, "shock.started", f"SIMULATION ONLY: applying {names[drawn]} (severity {severity}) to the disclosed return history.", "cio", {"shock": drawn, "severity": severity, "before": before})
+        result = await self._agent(investigation_id, "forecast", "Recalculate scenarios under a hypothetical shock", {"shock": drawn, "severity": severity, "prior_forecast": before})
+        returns = self._live_returns(item)
+        after = compute_forecast(item["symbol"], investigation_id, shock=drawn, returns=returns, data_mode=item.get("data_mode", "synthetic_demo"), shock_scale=scale)
+        after["shock"] = drawn
+        after["severity"] = severity
         after["model"] = "empirical-window-frequency-v1 + hypothetical stress shift"
         self.store.save_forecast(after)
-        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "model_note": "Synthetic daily return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": self.store.portfolio_snapshot()["invested"] * SHOCK_IMPACT_PCT[kind]}
-        self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": kind, "before": before, "after": after, "impact": impact, "agent_result": result})
-        return {"before": before, "after": after, "impact": impact, "data_mode": "synthetic_demo", "label": "SIMULATION ONLY"}
+        snapshot = self.store.portfolio_snapshot()
+        brief = describe_shock(shock=drawn, shock_name=names[drawn], severity=severity, before=before, after=after, returns=returns or SYNTHETIC_RETURNS.tolist(), invested=snapshot["invested"], market={**item.get("market", {}), "symbol": item["symbol"]})
+        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "probability_delta": brief["probability_delta"], "model_note": "Return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": brief["portfolio_impact"]["one_day_var_95"], "severity": severity}
+        self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": drawn, "severity": severity, "before": before, "after": after, "impact": impact, "brief": brief, "agent_result": result})
+        return {"before": before, "after": after, "drawn_kind": drawn, "severity": severity, "impact": impact, "brief": brief, "data_mode": item.get("data_mode", "synthetic_demo"), "label": "SIMULATION ONLY"}

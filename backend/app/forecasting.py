@@ -21,7 +21,7 @@ def daily_returns(closes: list[float]) -> list[float]:
     return [clean[index] / clean[index - 1] - 1 for index in range(1, len(clean))]
 
 
-def scenario_probabilities(shock: str | None = None, returns: list[float] | None = None) -> tuple[dict, int, str]:
+def scenario_probabilities(shock: str | None = None, returns: list[float] | None = None, shock_scale: float = 1.0) -> tuple[dict, int, str]:
     """Empirical frequency of up/flat/down outcomes over overlapping windows.
 
     ``returns`` may be a real daily return series; it is never relabelled as a
@@ -36,7 +36,7 @@ def scenario_probabilities(shock: str | None = None, returns: list[float] | None
         label = f"{len(SYNTHETIC_RETURNS)} fixed synthetic daily returns"
     if shock:
         # Explicit scenario stress applied to the sample; never represented as a price prediction.
-        sample = sample + SHOCK_SHIFTS.get(shock, 0)
+        sample = sample + SHOCK_SHIFTS.get(shock, 0) * shock_scale
     windows = np.prod(np.lib.stride_tricks.sliding_window_view(1 + sample, HORIZON), axis=1) - 1
     up = round(int(np.sum(windows >= MOVE_THRESHOLD)) / len(windows), 4)
     down = round(int(np.sum(windows <= -MOVE_THRESHOLD)) / len(windows), 4)
@@ -45,7 +45,7 @@ def scenario_probabilities(shock: str | None = None, returns: list[float] | None
     return probabilities, len(windows), label
 
 
-def compute_forecast(symbol: str, investigation_id: str, shock: str | None = None, returns: list[float] | None = None, data_mode: str = "synthetic_demo") -> dict:
+def compute_forecast(symbol: str, investigation_id: str, shock: str | None = None, returns: list[float] | None = None, data_mode: str = "synthetic_demo", shock_scale: float = 1.0) -> dict:
     """Empirical 20-observation scenario frequencies from a disclosed return sample."""
-    probabilities, sample_size, sample_label = scenario_probabilities(shock, returns)
+    probabilities, sample_size, sample_label = scenario_probabilities(shock, returns, shock_scale)
     return {"id": str(uuid4()), "investigation_id": investigation_id, "symbol": symbol, "horizon_days": HORIZON, "probabilities": probabilities, "model": MODEL, "sample_size": sample_size, "issued_at": datetime.now(timezone.utc).isoformat(), "data_mode": data_mode, "sample_description": f"{sample_label}; {HORIZON}-observation overlapping windows; empirical frequency; no future observations"}

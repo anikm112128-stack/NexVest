@@ -5,7 +5,8 @@ import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
 import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from './types'
 import { api, wsUrl } from './services/api'
-import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, MarketPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
+import { AgentNetworkPage, DashboardPage, EvidencePage, InvestigationsPage, PredictionCourtPage, RumourPage, SettingsPage } from './pages'
+import { MarketPage } from './MarketPage'
 import PortfolioPage from './PortfolioPage'
 
 const pageTitles: Record<PageId, string> = { command: 'Command centre', investigations: 'Investigations', agents: 'Agent network', evidence: 'Evidence graph', rumours: 'Rumour DNA', court: 'Prediction court', market: 'Market intelligence', portfolio: 'Paper portfolio', settings: 'Settings' }
@@ -136,10 +137,10 @@ export default function App() {
     finally { setTradeBusy(false) }
   }
 
-  const doShock = async (kind: string) => {
+  const doShock = async (kind: string, severity = 2) => {
     if (!selected) { setToast('Complete an investigation before applying a shock.'); return }
     setShockBusy(true)
-    try { const result = await api.shock(kind, selected.id); setShockResult(result); setPage('market'); setToast('Simulation completed. A new forecast was appended; the earlier record remains unchanged.'); void refresh(false) }
+    try { const result = await api.shock(kind, selected.id, severity); setShockResult(result); setPage('market'); setToast(kind === 'surprise' ? `Surprise round drawn: ${result.drawn_kind?.replaceAll('_', ' ')}. A new forecast was appended; the earlier record remains unchanged.` : 'Simulation completed. A new forecast was appended; the earlier record remains unchanged.'); void refresh(false) }
     catch (error) { setToast(error instanceof Error ? error.message : 'Shock simulation failed.') }
     finally { setShockBusy(false) }
   }
@@ -184,7 +185,7 @@ export default function App() {
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
         {page === 'court' && <PredictionCourtPage forecasts={forecasts} onResolve={resolveForecast} />}
-        {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={kind => void doShock(kind)} busy={shockBusy} />}
+        {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={(kind, severity) => void doShock(kind, severity)} busy={shockBusy} />}
         {page === 'portfolio' && <PortfolioPage portfolio={portfolio} selected={selected} onTrade={(side, qty) => void doTrade(side, qty)} busy={tradeBusy} />}
         {page === 'settings' && <SettingsPage health={health} portfolio={portfolio} onSave={payload => void saveConfig(payload)} busy={configBusy} />}
       </motion.main><footer className="app-footer"><span><span className="status-led amber-led" />SYNTHETIC DEMO DATA · NO LIVE NSE/BSE FEED</span><span>Evidence-led research terminal <i>·</i> Paper trading only</span></footer>

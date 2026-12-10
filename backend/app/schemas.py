@@ -15,8 +15,9 @@ class TradeCreate(BaseModel):
 
 
 class ShockCreate(BaseModel):
-    kind: Literal["rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change"]
+    kind: Literal["rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change", "surprise"] = "surprise"
     investigation_id: str | None = None
+    severity: int = Field(default=2, ge=1, le=3)
 
 
 class PortfolioConfig(BaseModel):

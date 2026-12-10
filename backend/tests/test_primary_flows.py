@@ -81,7 +81,18 @@ class PrimaryFlowTests(unittest.TestCase):
             shock = drive(orchestrator.shock(investigation_id, "rbi_rate_hike"))
             self.assertEqual(shock["before"]["probabilities"], before)
             self.assertNotEqual(shock["after"]["probabilities"], before)
+            self.assertEqual(shock["severity"], 2)
+            self.assertIn("headline", shock["brief"])
+            self.assertEqual(shock["brief"]["severity_label"], "standard")
             self.assertEqual(len(store.forecasts_for()), 2)
+
+            from unittest.mock import patch
+            with patch("app.orchestration.random.choice", return_value="earnings_miss"):
+                surprise = drive(orchestrator.shock(investigation_id, "surprise", 3))
+            self.assertEqual(surprise["drawn_kind"], "earnings_miss")
+            self.assertEqual(surprise["brief"]["severity_label"], "severe")
+            self.assertIn("plain_language", surprise["brief"])
+            self.assertEqual(len(store.forecasts_for()), 3)
 
             buy = paper_trade(TradeCreate(symbol="SIM:NVST", side="BUY", quantity=5, investigation_id=investigation_id))
             self.assertEqual(buy["holdings"][0]["quantity"], 5)
@@ -175,6 +186,21 @@ class PrimaryFlowTests(unittest.TestCase):
         first = (len(store.investigations), len(store.evidence), len(store.forecasts))
         store.initialize()
         self.assertEqual(first, (len(store.investigations), len(store.evidence), len(store.forecasts)))
+
+    def test_risk_and_probability_math(self):
+        from app.forecasting import scenario_probabilities
+        from app.portfolio.risk import assess_buy, historical_var_amount, historical_var_pct
+
+        self.assertIsNone(historical_var_pct([0.01] * 10))
+        returns = [-0.04] * 5 + [0.01] * 95
+        self.assertEqual(historical_var_pct(returns), 4.0)
+        self.assertEqual(historical_var_amount(returns, 100_000), 4_000.0)
+        self.assertEqual(assess_buy(cash=200_000, initial_capital=1_000_000, current_position_value=0, order_value=50_000, cash_reserve_pct=15, max_position_pct=10), [])
+        self.assertEqual(len(assess_buy(cash=160_000, initial_capital=1_000_000, current_position_value=80_000, order_value=50_000, cash_reserve_pct=15, max_position_pct=10)), 2)
+        mild, _, _ = scenario_probabilities("market_drawdown", shock_scale=.5)
+        severe, _, _ = scenario_probabilities("market_drawdown", shock_scale=1.75)
+        self.assertGreaterEqual(severe["down_5"], mild["down_5"])
+        self.assertAlmostEqual(sum(severe.values()), 1.0)
 
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct
