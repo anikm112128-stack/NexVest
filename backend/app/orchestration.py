@@ -64,11 +64,11 @@ class Orchestrator:
         self._emit(investigation_id, "agent.completed", f"{agent['name']}: {result['finding']}", agent_id, {"task": task, "result": result})
         return result
 
-    async def _seed_evidence(self, investigation_id: str, item: dict | None = None) -> dict:
+    async def _seed_evidence(self, investigation_id: str, item: dict | None = None, metrics: dict | None = None) -> dict:
         evidence_refs = {}
         item = item or self.store.investigations[investigation_id]
         if item.get("data_mode") == "live_delayed" and item.get("price_history"):
-            seeds = self._live_evidence_seeds(item)
+            seeds = self._live_evidence_seeds(item, metrics or price_metrics(item["price_history"]))
         else:
             seeds = EVIDENCE_SEEDS
         for key, label, kind, source, date, detail in seeds:
@@ -79,10 +79,9 @@ class Orchestrator:
         return evidence_refs
 
     @staticmethod
-    def _live_evidence_seeds(item: dict) -> list[tuple]:
+    def _live_evidence_seeds(item: dict, metrics: dict) -> list[tuple]:
         """Price-derived evidence only. Missing fundamentals are stated, never invented."""
         market = item.get("market") or {}
-        metrics = price_metrics(item["price_history"])
         source = market.get("provenance", "Unofficial delayed public market data")
         as_of = (market.get("as_of") or now_iso())[:10]
         volatility = metrics.get("volatility_annualized_pct")
@@ -126,9 +125,9 @@ class Orchestrator:
             self._emit(investigation_id, "investigation.started", f"{'Live-market' if live else 'Demo'} investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": item.get("data_mode", "synthetic_demo")})
             await self._agent(investigation_id, "cio", "Set evidence-first research plan", {"evidence_ids": {}})
 
-            evidence_refs = await self._seed_evidence(investigation_id, item)
-            await self._embed_evidence(investigation_id)
             metrics = price_metrics(item["price_history"]) if live else DEMO_PACKET["metrics"]
+            evidence_refs = await self._seed_evidence(investigation_id, item, metrics)
+            await self._embed_evidence(investigation_id)
             packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET if not live else {"symbol": item["symbol"], "price_history_sessions": metrics.get("sessions"), "market": item.get("market", {})}, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "evidence_ids": evidence_refs}
             research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
             bull, bear = await asyncio.gather(
