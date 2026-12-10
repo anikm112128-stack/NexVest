@@ -25,7 +25,7 @@ def describe_shock(*, shock: str, shock_name: str, severity: int, before: dict, 
     severity_label = SEVERITY_LABELS.get(severity, "standard")
     headline = f"{shock_name} ({severity_label}) shifts the {horizon}-session downside estimate from {down_before:.1%} to {down_after:.1%}."
     plain_language = [
-        f"Think of this as a what-if, not a prediction: we re-ran the same historical sample with a hypothetical {shock_name.lower()} applied.",
+        f"Think of this as a what-if, not a prediction: we re-ran the same historical sample with a hypothetical {shock_name} applied.",
         f"The chance of losing 5% or more over the next {horizon} sessions moved from {down_before:.1%} to {down_after:.1%}.",
         f"The chance of staying within ±5% is now {after['probabilities']['range_5']:.1%}.",
     ]

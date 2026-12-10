@@ -149,7 +149,9 @@ async def fetch_indices() -> list[dict]:
     rows = []
     for (symbol, name), quote in zip(INDEX_SYMBOLS, results):
         if quote:
-            rows.append({**quote, "name": name})
+            # `value` mirrors the demo snapshot shape so the UI can render live
+            # and fallback rows with the same component.
+            rows.append({**quote, "name": name, "value": quote["price"]})
     return rows
 
 

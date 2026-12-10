@@ -188,6 +188,6 @@ class Orchestrator:
         self.store.save_forecast(after)
         snapshot = self.store.portfolio_snapshot()
         brief = describe_shock(shock=drawn, shock_name=names[drawn], severity=severity, before=before, after=after, returns=returns or SYNTHETIC_RETURNS.tolist(), invested=snapshot["invested"], market={**item.get("market", {}), "symbol": item["symbol"]})
-        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "probability_delta": brief["probability_delta"], "model_note": "Return sample with an explicit per-session stress shift; not a real market repricing.", "portfolio_value_at_risk_demo": brief["portfolio_impact"]["one_day_var_95"], "severity": severity}
+        impact = {"previous": before["probabilities"], "updated": after["probabilities"], "probability_delta": brief["probability_delta"], "model_note": "Return sample with an explicit per-session stress shift; not a real market repricing", "portfolio_value_at_risk_demo": brief["portfolio_impact"]["one_day_var_95"], "severity": severity}
         self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": drawn, "severity": severity, "before": before, "after": after, "impact": impact, "brief": brief, "agent_result": result})
         return {"before": before, "after": after, "drawn_kind": drawn, "severity": severity, "impact": impact, "brief": brief, "data_mode": item.get("data_mode", "synthetic_demo"), "label": "SIMULATION ONLY"}
