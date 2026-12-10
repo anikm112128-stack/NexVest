@@ -17,8 +17,11 @@ from fastapi.staticfiles import StaticFiles
 from .agents.registry import AGENTS
 from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_DIST_DIR, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
 from .data_sources import market
+from .data_sources.market_fundamentals import DATASET_SOURCE as FUNDAMENTALS_SOURCE
+from .data_sources.market_fundamentals import evidence_for_symbol as fundamental_evidence
 from .data_sources.status import provider_status
 from .database import SessionLocal, engine
+from .market_model import model_overview, prediction_status
 from .models import MarketEvent
 from .orchestration import Orchestrator
 from .research.embeddings import embed_texts
@@ -218,6 +221,32 @@ async def market_history(symbol: str, range: str = Query(default="1y", pattern="
     if history is None:
         raise HTTPException(status_code=503, detail="Historical data unavailable. The public data provider did not respond; no series was invented.")
     return history
+
+
+@app.get("/api/market/model")
+def market_model():
+    """Public card for the point-in-time NSE/BSE return classifier."""
+    overview = model_overview()
+    if overview is None:
+        raise HTTPException(status_code=503, detail="The point-in-time return model has not been trained. Run 'python -m app.train_market_model' in the backend.")
+    return overview
+
+
+@app.get("/api/market/model/prediction/{symbol}")
+def market_model_prediction(symbol: str):
+    if not SYMBOL_PATTERN.match(symbol):
+        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    return prediction_status(symbol)
+
+
+@app.get("/api/market/fundamentals/{symbol}")
+def market_fundamentals(symbol: str, limit: int = Query(default=40, ge=1, le=100)):
+    """Attributed as-reported fundamentals from the point-in-time sample."""
+    if not SYMBOL_PATTERN.match(symbol):
+        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    normalized = symbol.upper().replace(".NS", "").replace(".BO", "")
+    records = fundamental_evidence(normalized)
+    return {"symbol": normalized, "count": len(records), "records": records[:limit], "source": FUNDAMENTALS_SOURCE, "data_mode": "historical_training", "note": "Secondary point-in-time sample, not the original issuer filing."}
 
 
 @app.get("/api/investigations")
