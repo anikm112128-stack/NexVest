@@ -209,8 +209,12 @@ cd backend
 The suite drives the full demo workflow, a live-symbol workflow with a mocked
 quote, a judge-feed rerun with a poisoned document, forecasting and VaR maths,
 the manipulation firewall, the claims ledger, the handbook audit, the drawdown
-gate and the request guards. The frontend is checked with TypeScript in strict
-mode (`npm run build`) and Vitest (`pnpm test`).
+gate and the request guards. `tests/test_units.py` pins the smaller contracts:
+forecast edge cases (including NumPy return arrays), nearest-rank VaR, drawdown
+maths, the manipulation verdict bands, non-finite quote filtering, bounded event
+replay, shock deltas and the metrics-driven plain-language brief. The frontend is
+checked with TypeScript in strict mode (`npm run build`) and Vitest (`npm test`;
+CI uses pnpm against the committed lockfile).
 
 CI (`.github/workflows/ci.yml`) runs both on every push.
 
