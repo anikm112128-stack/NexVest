@@ -95,3 +95,4 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .forecast-agent-note>b{color:#d5dfef;font-size:10px}
 .forecast-agent-note>p{margin:0;color:#99a7bb;font-size:9px;line-height:1.7}
 .forecast-agent-limitation{color:#c7ab6d;font-size:8px;line-height:1.5}
+.brand-logo{display:block;width:186px;max-width:calc(100% - 5px);height:48px;object-fit:contain;object-position:left center;flex:0 1 auto}.brand-mark{display:none}.sidebar-collapsed .brand-logo{display:none}.sidebar-collapsed .brand-mark{display:grid}@media(max-width:900px){.sidebar:not(.sidebar-mobile-open) .brand-logo{display:none}.sidebar:not(.sidebar-mobile-open) .brand-mark{display:grid}.sidebar.sidebar-mobile-open .brand-logo{display:block;width:190px;max-width:calc(100% - 8px);height:48px}.sidebar.sidebar-mobile-open .brand-mark{display:none}}
