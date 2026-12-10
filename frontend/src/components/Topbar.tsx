@@ -2,7 +2,7 @@ import { Bell, ChevronDown, CircleHelp, Command, Menu, Presentation, Search } fr
 import { useEffect, useRef, useState } from 'react'
 import type { Activity as ActivityItem } from '../types'
 
-export function Topbar({ backend, events = [], onSearch, onPresent, onMenu, notifications = 0 }: { backend: string; events?: ActivityItem[]; onSearch: (q: string) => void; onPresent: () => void; onMenu: () => void; notifications?: number }) {
+export function Topbar({ backend, marketLive = false, events = [], onSearch, onPresent, onMenu, notifications = 0 }: { backend: string; marketLive?: boolean; events?: ActivityItem[]; onSearch: (q: string) => void; onPresent: () => void; onMenu: () => void; notifications?: number }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -19,8 +19,8 @@ export function Topbar({ backend, events = [], onSearch, onPresent, onMenu, noti
   const submit = (e: React.FormEvent) => { e.preventDefault(); if (query.trim()) { onSearch(query.trim()); setQuery('') } }
   return <header className="topbar">
     <button className="mobile-menu" aria-label="Open navigation" onClick={onMenu}><Menu size={18} /></button>
-    <div className="market-state"><span className="status-led amber-led" /><span>INDIA · SIMULATION</span><span className="top-separator">/</span><span className="top-muted">NO LIVE FEED</span></div>
-    <form className="global-search" onSubmit={submit}><Search size={15} /><input ref={inputRef} aria-label="Search company or symbol" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search company or symbol..." /><kbd>⌘ K</kbd></form>
+    <div className="market-state"><span className={`status-led ${marketLive ? 'green-led' : 'amber-led'}`} /><span>INDIA · MARKET</span><span className="top-separator">/</span><span className="top-muted">{marketLive ? 'DELAYED PUBLIC FEED' : 'NO LIVE FEED'}</span></div>
+    <form className="global-search" onSubmit={submit} role="search"><Search size={15} /><input ref={inputRef} aria-label="Search company or symbol" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search an Indian company or NVST…" /><kbd>⌘ K</kbd></form>
     <div className="top-actions">
       <span className={`connection ${backend === 'connected' ? 'connection-on' : 'connection-off'}`} title={backend === 'connected' ? 'FastAPI backend connected' : 'Backend unavailable'}><span className="status-led" />{backend === 'connected' ? 'API CONNECTED' : 'API OFFLINE'}</span>
       <button className="present-btn" onClick={onPresent}><Presentation size={14} /><span>Presenter</span></button>

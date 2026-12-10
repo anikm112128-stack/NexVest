@@ -182,10 +182,19 @@ async def create_investigation(payload: InvestigationCreate):
     symbol = payload.symbol.strip().upper()
     if symbol in {"NVST", "NEXVEST", DEMO_COMPANY.upper()}:
         symbol = DEMO_SYMBOL
-    if symbol != DEMO_SYMBOL:
-        raise HTTPException(status_code=503, detail="Live issuer research is unavailable. Demo mode supports the fictional SIM:NVST company only.")
     timestamp = datetime.now(timezone.utc).isoformat()
-    item = {"id": str(uuid4()), "symbol": DEMO_SYMBOL, "company": DEMO_COMPANY, "status": "queued", "data_mode": "synthetic_demo", "created_at": timestamp, "updated_at": timestamp, "evidence_count": 0, "sentiment": None, "report": None, "forecast": None, "events": []}
+    if symbol == DEMO_SYMBOL:
+        item = {"id": str(uuid4()), "symbol": DEMO_SYMBOL, "company": DEMO_COMPANY, "exchange": "SIM", "sector": "Industrials", "status": "queued", "data_mode": "synthetic_demo", "created_at": timestamp, "updated_at": timestamp, "evidence_count": 0, "sentiment": None, "report": None, "forecast": None, "events": []}
+    else:
+        if not LIVE_MARKET_DATA:
+            raise HTTPException(status_code=503, detail="Live issuer research is disabled. Enable LIVE_MARKET_DATA or use the fictional SIM:NVST issuer.")
+        if not SYMBOL_PATTERN.match(symbol):
+            raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+        lookup = symbol if symbol.startswith("^") or "." in symbol else f"{symbol}.NS"
+        chart = await market.fetch_history(lookup, "1y")
+        if chart is None or len(chart.get("history") or []) < 22:
+            raise HTTPException(status_code=503, detail=f"No usable live price history for {lookup}. The public provider did not respond; no synthetic price was substituted.")
+        item = {"id": str(uuid4()), "symbol": chart["symbol"], "company": chart.get("name") or lookup, "exchange": chart.get("exchange") or "NSE", "sector": "Unclassified (no fundamentals retrieved)", "status": "queued", "data_mode": "live_delayed", "created_at": timestamp, "updated_at": timestamp, "evidence_count": 0, "sentiment": None, "report": None, "forecast": None, "market": {"price": chart["price"], "change_pct": chart["change_pct"], "as_of": chart["as_of"], "provenance": chart["provenance"]}, "price_history": chart["history"], "events": []}
     store.create_investigation(item)
     asyncio.create_task(orchestrator.run(item["id"]))
     return _investigation_public(item)

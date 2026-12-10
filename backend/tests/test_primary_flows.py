@@ -113,6 +113,44 @@ class PrimaryFlowTests(unittest.TestCase):
             asyncio.sleep, asyncio.gather = original_sleep, original_gather
             store.bus.unsubscribe(investigation_id, queue)
 
+    def test_live_symbol_investigation_uses_price_packet(self):
+        import time
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.data_sources import market
+
+        fake_chart = {
+            "symbol": "RELIANCE.NS", "name": "RELIANCE INDUSTRIES LTD", "price": 1324.9, "previous_close": 1327.1,
+            "change_pct": -0.17, "currency": "INR", "exchange": "NSE", "market_state": "CLOSED",
+            "history": [1300 + (index % 17) for index in range(260)],
+            "as_of": "2026-12-09T10:00:00+00:00",
+            "provenance": "Unofficial delayed public data · Yahoo Finance · not an NSE/BSE feed", "data_mode": "live_delayed",
+        }
+
+        async def fake_history(symbol, range_="1y"):
+            return fake_chart
+
+        store.initialize()
+        with patch.object(market, "fetch_history", fake_history), patch("app.main.LIVE_MARKET_DATA", True), patch("app.orchestration.STEP_DELAY_SECONDS", 0):
+            with TestClient(app) as client:
+                response = client.post("/api/investigations", json={"symbol": "RELIANCE"})
+                self.assertEqual(response.status_code, 202)
+                body = response.json()
+                self.assertEqual(body["data_mode"], "live_delayed")
+                self.assertEqual(body["symbol"], "RELIANCE.NS")
+                deadline = time.monotonic() + 20
+                item = store.investigations[body["id"]]
+                while item["status"] in {"queued", "running"} and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                    item = store.investigations[body["id"]]
+        self.assertEqual(item["status"], "completed")
+        self.assertEqual(item["data_mode"], "live_delayed")
+        self.assertEqual(item["report"]["decision"], "WATCHLIST · PRICE-ONLY EVIDENCE")
+        self.assertEqual(len(store.evidence[body["id"]]), 5)
+        self.assertGreater(item["forecast"]["sample_size"], 12)
+        self.assertEqual(sum(item["forecast"]["probabilities"].values()), 1)
+        self.assertIn("price-derived", item["report"]["limitations"][1])
+
     def test_security_headers_input_limits_and_websocket_origin(self):
         from fastapi.testclient import TestClient
         from starlette.websockets import WebSocketDisconnect

@@ -1,17 +1,57 @@
 from .results import AgentResult
 
 
+def _live_output(agent_id: str, context: dict) -> AgentResult | None:
+    """Deterministic price-only reasoning for live-market investigations.
+
+    These workers deliberately do not pretend to have read filings or news:
+    only the retrieved price series exists, so every fundamental statement is
+    marked unverified and each thesis names what would falsify it.
+    """
+    metrics = context.get("metrics") or {}
+    evidence = context.get("evidence_ids", {})
+    symbol = context.get("symbol", "the issuer")
+    price = metrics.get("last_price")
+    if price is None:
+        return None
+    volatility = metrics.get("volatility_annualized_pct")
+    drawdown = metrics.get("max_drawdown_pct", 0)
+    momentum = metrics.get("momentum_6m_pct", 0)
+    month = metrics.get("momentum_1m_pct", 0)
+    trend = "above" if metrics.get("above_sma50") else "below"
+    refs = {key: value for key, value in evidence.items() if value}
+    limitations = ["Price history only: no filing, fundamentals, or news was retrieved.", "Past price behaviour does not predict future returns."]
+    outputs = {
+        "research": ("Price-derived dossier assembled", f"{symbol} last traded at ₹{price:,.2f} after {metrics.get('sessions', 0)} sessions of history. Six-month change is {momentum:+.2f}% and one-month {month:+.2f}%; the price is {trend} its 50-session average. Volatility is {volatility:.1f}% annualised with a worst window drawdown of {drawdown:.2f}%. No revenue, margin, or governance data was available." if volatility is not None else f"{symbol} last traded at ₹{price:,.2f}. Only price history was retrieved; fundamentals are unavailable.", .62, [refs.get("price"), refs.get("trend"), refs.get("volatility")]),
+        "bull": ("Conditional momentum case", f"The constructive case is price persistence: six-month momentum of {momentum:+.2f}% and a price {trend} the 50-session average. If the trend holds, a trader could keep exposure small and let the position ride. It is falsified by a close below ₹{metrics.get('sma50', price):,.2f} or a renewed drawdown beyond the recent {drawdown:.2f}% trough.", .55, [refs.get("price"), refs.get("trend")]),
+        "bear": ("Downside risk is material", f"The bear case rests on observed variability: {volatility:.1f}% annualised volatility and a {drawdown:.2f}% peak-to-trough drawdown in this window. One-month momentum is {month:+.2f}%, so recent entry may be poorly timed. A single-source delayed feed also means the mark itself can be stale." if volatility is not None else f"Only a delayed single-source price is available for {symbol}; downside cannot be bounded.", .68, [refs.get("volatility"), refs.get("drawdown")]),
+        "forensic": ("Price series consistent; fundamentals unverified", "The close series is internally consistent and monotonically dated, but it comes from one unofficial delayed public endpoint. No exchange filing, statement, or independent source was retrieved, so earnings, margins, and governance claims cannot be checked.", .9, list(refs.values())),
+        "red_team": ("Single-source and momentum-reversal risk", f"The consensus leans on one price feed and extrapolated momentum ({momentum:+.2f}% six-month). That is weak evidence: survivorship of the window, stale marks, and regime change are unaddressed. A manipulated headline could move the price without any fundamental change, and this desk cannot distinguish the two from price alone.", .86, [refs.get("price"), refs.get("limitation")]),
+        "portfolio": ("Watchlist; no automatic trade", "With price-only evidence, the risk budget should stay minimal: no position without an explicit user paper trade, and any position capped by the configured single-position limit. Stop discipline should reference the observed drawdown rather than an invented target.", .8, [refs.get("volatility"), refs.get("drawdown")]),
+        "cio": ("Hold at the price-only evidence gate", "Price behaviour is the only retrieved evidence. It can describe variability and trend but cannot establish business quality, so the decision is watchlist with no automatic allocation until fundamental and filing evidence exists.", .82, list(refs.values())),
+    }
+    row = outputs.get(agent_id)
+    if row is None:
+        return None
+    finding, rationale, confidence, evidence_ids = row
+    return AgentResult(agent_id=agent_id, finding=finding, rationale=rationale, evidence_ids=[x for x in evidence_ids if x], confidence=confidence, limitations=limitations)
+
+
 def run_agent(agent_id: str, context: dict) -> AgentResult:
     """Run one domain-specific, deterministic demonstration worker.
 
     The demo workers intentionally do not claim to be LLM research. Each uses a distinct
-    policy and only consumes the fictional issuer packet passed by the orchestrator.
+    policy and only consumes the issuer packet passed by the orchestrator.
     A provider implementation can replace this dispatch behind the same AgentResult schema.
     """
+    if context.get("data_mode") == "live_delayed" and agent_id != "forecast":
+        live = _live_output(agent_id, context)
+        if live is not None:
+            return live
     evidence = context.get("evidence_ids", {})
     limitations = ["Synthetic demonstration packet; no live NSE/BSE data or official filing was accessed."]
     if agent_id == "forecast":
-        return AgentResult(agent_id="forecast", finding="Empirical scenario distribution recalculated", rationale="Probability values are calculated separately by the forecasting service from fixed synthetic returns. This agent status does not express directional confidence.", evidence_ids=[], confidence=None, limitations=["Synthetic returns only; not a real-market forecast."])
+        return AgentResult(agent_id="forecast", finding="Empirical scenario distribution recalculated", rationale="Probability values are calculated separately by the forecasting service from the disclosed return sample. This agent status does not express directional confidence.", evidence_ids=[], confidence=None, limitations=["Return-sample frequencies only; not a real-market forecast."])
     outputs = {
         "research": ("Dossier assembled", "Synthetic packet shows 11% year-over-year revenue growth, a 1.4 percentage-point operating-margin contraction, and 0.74x cash conversion. The backlog is 17% higher year-over-year, but conversion is not independently evidenced.", .86, [evidence.get("financials", "")]),
         "bull": ("Moderate upside case", "If the 17% backlog increase converts to orders and revenue growth persists, scale benefits could support future earnings. The packet's revenue trend is the strongest positive signal.", .61, [evidence.get("financials", ""), evidence.get("backlog", "")]),

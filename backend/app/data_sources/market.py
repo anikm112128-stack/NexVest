@@ -124,7 +124,7 @@ async def fetch_chart(symbol: str, range_: str = "1d", interval: str = "1d") -> 
                 "currency": meta.get("currency", "INR"),
                 "exchange": meta.get("fullExchangeName") or meta.get("exchangeName"),
                 "market_state": meta.get("marketState"),
-                "history": history[-40:],
+                "history": history,
                 "as_of": datetime.fromtimestamp(meta.get("regularMarketTime") or time.time(), tz=timezone.utc).isoformat(),
                 "provenance": PROVENANCE,
                 "data_mode": "live_delayed",

@@ -7,12 +7,17 @@ from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
 from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
-from .forecasting import compute_forecast
+from .forecasting import compute_forecast, daily_returns
 from .research.embeddings import embed_texts
+from .research.price_metrics import max_drawdown, price_metrics
 from .rumour_detection import analyze_rumour_demo
 from .store import now_iso
 
 log = logging.getLogger("nexvest.orchestration")
+
+# Small pause between agent stages so the event stream reads like a real
+# orchestration. Tests set this to zero.
+STEP_DELAY_SECONDS = .28
 
 DEMO_PACKET = {
     "symbol": DEMO_SYMBOL, "company": DEMO_COMPANY, "sector": DEMO_SECTOR,
@@ -47,7 +52,7 @@ class Orchestrator:
         self.store.agent_states[agent_id] = "working"
         started_at = now_iso()
         self._emit(investigation_id, "agent.started", f"{agent['name']} started: {task}", agent_id, {"task": task, "started_at": started_at})
-        await asyncio.sleep(.28)
+        await asyncio.sleep(STEP_DELAY_SECONDS)
         result = await execute_agent(agent_id, context)
         self.store.agent_states[agent_id] = "complete"
         self.store.agent_outputs[f"{investigation_id}:{agent_id}"] = result
@@ -55,14 +60,40 @@ class Orchestrator:
         self._emit(investigation_id, "agent.completed", f"{agent['name']}: {result['finding']}", agent_id, {"task": task, "result": result})
         return result
 
-    async def _seed_evidence(self, investigation_id: str) -> dict:
+    async def _seed_evidence(self, investigation_id: str, item: dict | None = None) -> dict:
         evidence_refs = {}
-        for key, label, kind, source, date, detail in EVIDENCE_SEEDS:
+        item = item or self.store.investigations[investigation_id]
+        if item.get("data_mode") == "live_delayed" and item.get("price_history"):
+            seeds = self._live_evidence_seeds(item)
+        else:
+            seeds = EVIDENCE_SEEDS
+        for key, label, kind, source, date, detail in seeds:
             record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
             self.store.add_evidence(investigation_id, record)
             evidence_refs[key] = record["id"]
             self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
         return evidence_refs
+
+    @staticmethod
+    def _live_evidence_seeds(item: dict) -> list[tuple]:
+        """Price-derived evidence only. Missing fundamentals are stated, never invented."""
+        market = item.get("market") or {}
+        metrics = price_metrics(item["price_history"])
+        source = market.get("provenance", "Unofficial delayed public market data")
+        as_of = (market.get("as_of") or now_iso())[:10]
+        volatility = metrics.get("volatility_annualized_pct")
+        seeds = [
+            ("price", f"Last traded {item['symbol']} price ₹{metrics['last_price']:,.2f} · day change {metrics['day_change_pct']:+.2f}%", "metric", source, as_of, "Delayed public quote. Not an official NSE/BSE price and not executable."),
+            ("trend", f"Six-month price change {metrics['momentum_6m_pct']:+.2f}%; one-month {metrics['momentum_1m_pct']:+.2f}%", "metric", source, as_of, f"Price is {'above' if metrics['above_sma50'] else 'below'} its 50-session average of ₹{metrics['sma50']:,.2f}."),
+            ("volatility", f"Annualised volatility {volatility:.1f}%" if volatility is not None else "Annualised volatility unavailable (insufficient history)", "risk", source, as_of, "Standard deviation of daily returns scaled by √252; a description of past variability, not a risk guarantee."),
+            ("drawdown", f"Worst peak-to-trough drawdown in the window: {metrics['max_drawdown_pct']:.2f}%", "risk", source, as_of, f"Window range ₹{metrics['period_low']:,.2f} – ₹{metrics['period_high']:,.2f} over {metrics['sessions']} sessions."),
+            ("limitation", "No fundamentals, exchange filing, or news retrieval for this issuer", "source", "Source availability record", as_of, "Only price history was retrieved. Revenue, margins, and governance cannot be assessed, so claims about them remain unverified."),
+        ]
+        return seeds
+
+    def _live_returns(self, item: dict) -> list[float] | None:
+        history = item.get("price_history") or []
+        return daily_returns(history) if len(history) > 21 else None
 
     async def _embed_evidence(self, investigation_id: str):
         if not (VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql"):
@@ -79,14 +110,16 @@ class Orchestrator:
 
     async def run(self, investigation_id: str):
         item = self.store.investigations[investigation_id]
+        live = item.get("data_mode") == "live_delayed"
         self.store.update_investigation(investigation_id, status="running")
         try:
-            self._emit(investigation_id, "investigation.started", "Demo investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": "synthetic_demo"})
+            self._emit(investigation_id, "investigation.started", f"{'Live-market' if live else 'Demo'} investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": item.get("data_mode", "synthetic_demo")})
             await self._agent(investigation_id, "cio", "Set evidence-first research plan", {"evidence_ids": {}})
 
-            evidence_refs = await self._seed_evidence(investigation_id)
+            evidence_refs = await self._seed_evidence(investigation_id, item)
             await self._embed_evidence(investigation_id)
-            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET, "evidence_ids": evidence_refs}
+            metrics = price_metrics(item["price_history"]) if live else DEMO_PACKET["metrics"]
+            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET if not live else {"symbol": item["symbol"], "price_history_sessions": metrics.get("sessions"), "market": item.get("market", {})}, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "evidence_ids": evidence_refs}
             research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
             bull, bear = await asyncio.gather(
                 self._agent(investigation_id, "bull", "Develop an evidence-led upside thesis", {**packet_context, "research": research}),
@@ -99,14 +132,21 @@ class Orchestrator:
             red = await self._agent(investigation_id, "red_team", "Challenge assumptions and source integrity", {**packet_context, "arguments": [research, bull, bear]})
             rumour = analyze_rumour_demo()
             self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
-            forecast = compute_forecast(item["symbol"], investigation_id)
+            returns = self._live_returns(item) if live else None
+            forecast = compute_forecast(item["symbol"], investigation_id, returns=returns, data_mode=item.get("data_mode", "synthetic_demo"))
             self.store.save_forecast(forecast)
-            self._emit(investigation_id, "forecast.recorded", "A pre-outcome empirical scenario forecast was recorded from the disclosed synthetic return sample.", "forecast", {"forecast": forecast})
+            self._emit(investigation_id, "forecast.recorded", f"A pre-outcome empirical scenario forecast was recorded from {forecast['sample_description'].split(';')[0]}.", "forecast", {"forecast": forecast})
             portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
-            report = {"summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from synthetic returns, not real-world returns."]}
+            decision = "WATCHLIST · PRICE-ONLY EVIDENCE" if live else "WATCHLIST · PRIMARY-SOURCE GATE"
+            limitations = [
+                "No live quote, filing, financial statement, or news source was accessed." if not live else "Only delayed public price history was retrieved; no filing, fundamental or news source was accessed.",
+                f"The issuer packet is {'synthetic and fictional' if not live else 'price-derived and incomplete'}.",
+                "Forecast estimates scenario frequencies from the disclosed return sample, not real-world expected returns.",
+            ]
+            report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
-            self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; primary-source verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
+            self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
             log.info("Investigation %s completed", investigation_id)
         except Exception:
             log.exception("Investigation %s failed", investigation_id)

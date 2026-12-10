@@ -17,6 +17,7 @@ export const api = {
   investigations: () => json<Investigation[]>('/api/investigations'),
   investigation: (id: string) => json<Investigation>(`/api/investigations/${id}`),
   startInvestigation: (symbol: string) => json<Investigation>('/api/investigations', { method: 'POST', body: JSON.stringify({ symbol }) }),
+  companySearch: (q: string) => json<{ results: Array<{ symbol: string; name: string; exchange: string; sector?: string; data_mode?: string; price?: number; change_pct?: number }>; status: string; message?: string }>(`/api/companies/search?q=${encodeURIComponent(q)}`),
   evidence: (id?: string) => json<Evidence[]>(`/api/evidence${id ? `?investigation_id=${encodeURIComponent(id)}` : ''}`),
   researchSearch: (q: string, investigationId?: string) => json<EvidenceSearchResult>(`/api/research/search?q=${encodeURIComponent(q)}${investigationId ? `&investigation_id=${encodeURIComponent(investigationId)}` : ''}`),
   forecasts: () => json<Forecast[]>('/api/forecasts'),

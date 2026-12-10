@@ -95,12 +95,13 @@ class Store:
         self.investigations.clear()
         self.evidence.clear()
         self.forecasts.clear()
+        company_modes = {row.symbol: row.data_mode for row in db.scalars(select(Company)).all()}
         for row in db.scalars(select(InvestigationRow).order_by(InvestigationRow.created_at.desc())).all():
             try:
                 report = json.loads(row.output_json or "{}")
             except json.JSONDecodeError:
                 report = {}
-            self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": "synthetic_demo", "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
+            self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": company_modes.get(row.symbol, "synthetic_demo"), "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
             self.evidence[row.id] = []
         for row in db.scalars(select(EvidenceRow).order_by(EvidenceRow.created_at)).all():
             source = db.get(SourceRow, row.source_id) if row.source_id else None
@@ -121,6 +122,8 @@ class Store:
         if self.database_status == "connected":
             try:
                 with SessionLocal() as db:
+                    if db.scalar(select(Company).where(Company.symbol == investigation["symbol"])) is None:
+                        db.add(Company(symbol=investigation["symbol"], name=investigation["company"], exchange=investigation.get("exchange", "SIM"), sector=investigation.get("sector", DEMO_SECTOR), data_mode=investigation.get("data_mode", "synthetic_demo")))
                     db.add(InvestigationRow(id=investigation["id"], symbol=investigation["symbol"], company=investigation["company"], status=investigation["status"], created_at=datetime.fromisoformat(investigation["created_at"]), updated_at=datetime.fromisoformat(investigation["updated_at"])))
                     db.commit()
             except Exception:

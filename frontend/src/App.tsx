@@ -10,7 +10,7 @@ import PortfolioPage from './PortfolioPage'
 
 const pageTitles: Record<PageId, string> = { command: 'Command centre', investigations: 'Investigations', agents: 'Agent network', evidence: 'Evidence graph', rumours: 'Rumour DNA', court: 'Prediction court', market: 'Market intelligence', portfolio: 'Paper portfolio', settings: 'Settings' }
 const presentationSteps: { title: string; page: PageId; event?: string }[] = [
-  { title: 'Launch the fictional company case', page: 'investigations', event: 'investigation.started' },
+  { title: 'Launch a research case', page: 'investigations', event: 'investigation.started' },
   { title: 'Watch independent Bull and Bear analysis', page: 'agents', event: 'debate.opened' },
   { title: 'Inspect forensic verification and red-team challenge', page: 'investigations', event: 'agent.completed' },
   { title: 'Trace claims through the Evidence Graph', page: 'evidence', event: 'evidence.added' },
@@ -111,16 +111,21 @@ export default function App() {
       setStreamEvents([])
       setShockResult(undefined)
       setPage('investigations')
-      setToast('Investigation queued. Agent updates are arriving from the backend event stream.')
+      setToast(symbol === 'SIM:NVST' ? 'Investigation queued. Agent updates are arriving from the backend event stream.' : `Live-market investigation queued for ${symbol}. Agent updates are arriving from the backend event stream.`)
       window.setTimeout(() => void refresh(false), 450)
     } catch (error) { setToast(error instanceof Error ? error.message : 'Could not start investigation.') }
     finally { setStartBusy(false) }
   }
 
-  const onSearch = (query: string) => {
-    const q = query.trim().toUpperCase()
-    if (['NVST', 'SIM:NVST', 'NEXVEST', 'NEXVEST DEMO INDUSTRIES'].includes(q)) void startInvestigation('SIM:NVST')
-    else setToast('Company lookup is unavailable in demo mode. Use fictional SIM:NVST.')
+  const onSearch = async (query: string) => {
+    const q = query.trim()
+    if (!q) return
+    try {
+      const found = await api.companySearch(q)
+      const first = found.results[0]
+      if (!first) { setToast(found.message ?? 'No matching Indian equity found.'); return }
+      await startInvestigation(first.symbol)
+    } catch (error) { setToast(error instanceof Error ? error.message : 'Company lookup failed.') }
   }
 
   const doTrade = async (side: 'BUY' | 'SELL', quantity: number) => {
@@ -171,10 +176,10 @@ export default function App() {
 
   return <MotionConfig reducedMotion="user"><div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} events={socketEvents} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
+    <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} marketLive={dashboard?.indices_source === 'live_delayed'} events={socketEvents} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
       <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
         {page === 'command' && <DashboardPage dashboard={dashboard} investigations={investigations} selectedId={selectedId} onSelect={id => { selectInvestigation(id); setPage('investigations') }} onStart={() => void startInvestigation()} loading={loading} onNavigate={setPage} startBusy={startBusy} />}
-        {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} connected={streamState === 'connected'} onStart={() => void startInvestigation()} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
+        {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} connected={streamState === 'connected'} onStart={symbol => void startInvestigation(symbol)} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
         {page === 'agents' && <AgentNetworkPage agents={agents} events={currentEvents} connected={streamState === 'connected'} />}
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
