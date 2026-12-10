@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: nexvest
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: AI_PROVIDER
+        value: demo
+      - key: DATABASE_URL
+        value: sqlite:////tmp/nexvest.db
+      - key: VECTOR_SEARCH_ENABLED
+        value: "false"
+      - key: AGENT_STEP_DELAY_SECONDS
+        value: "0.25"
+      - key: LIVE_MARKET_DATA
+        value: "true"
