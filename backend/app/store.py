@@ -127,8 +127,9 @@ class Store:
                 report = {}
             self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": company_modes.get(row.symbol, "synthetic_demo"), "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
             self.evidence[row.id] = []
+        sources = {source.id: source for source in db.scalars(select(SourceRow)).all()}
         for row in db.scalars(select(EvidenceRow).order_by(EvidenceRow.created_at)).all():
-            source = db.get(SourceRow, row.source_id) if row.source_id else None
+            source = sources.get(row.source_id) if row.source_id else None
             evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "date": source.source_date if source else "Unknown", "detail": row.detail, "agent": row.agent_id, "data_mode": self.investigations.get(row.investigation_id, {}).get("data_mode", "synthetic_demo")}
             self.evidence.setdefault(row.investigation_id, []).append(evidence)
         for item in self.investigations.values():
