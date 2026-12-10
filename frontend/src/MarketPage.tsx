@@ -3,6 +3,7 @@ import { ArrowDownRight, ChevronRight, FileSearch, Info, Landmark, Radio, Refres
 import type { Investigation, JudgeFeedInput, JudgeFeedItem, ShockResult } from './types'
 import { DemoTag } from './components/Widgets'
 import { JudgeFeedPanel } from './components/JudgeFeedPanel'
+import { MarketModelPanel } from './components/MarketModelPanel'
 
 const shockOptions = [
   { id: 'rbi_rate_hike', title: 'RBI rate hike', sub: 'Unexpected policy tightening', icon: Landmark },
@@ -64,6 +65,7 @@ export function MarketPage({ selected, result, onShock, busy, feedItems = [], on
         <div className="provider-footnote">Portfolio impact uses historical value-at-risk on the disclosed return sample and current paper exposure - not a live risk model.</div>
       </section>
     </div>
+    <MarketModelPanel symbol={selected?.symbol} />
     <JudgeFeedPanel items={feedItems} selected={selected} onSubmit={onFeedSubmit} busy={feedBusy} />
   </div>
 }

@@ -1,4 +1,4 @@
-import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, JudgeFeedInput, JudgeFeedItem, JudgeFeedResult, ManipulationScanResult, Portfolio, RumourData, ShockResult } from '../types'
+import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, JudgeFeedInput, JudgeFeedItem, JudgeFeedResult, ManipulationScanResult, MarketFundamentals, MarketModelOverview, MarketModelPrediction, Portfolio, RumourData, ShockResult } from '../types'
 
 // Optional absolute backend URL (e.g. a deployed FastAPI service). Leaving it
 // empty keeps the local Vite proxy working during development.
@@ -34,6 +34,9 @@ export const api = {
   scanManipulation: (text: string) => json<ManipulationScanResult>('/api/verify/manipulation', { method: 'POST', body: JSON.stringify({ text }) }),
   feedItems: () => json<JudgeFeedItem[]>('/api/feed/items'),
   addFeedItem: (payload: JudgeFeedInput) => json<JudgeFeedResult>('/api/feed/items', { method: 'POST', body: JSON.stringify(payload) }),
+  marketModel: () => json<MarketModelOverview>('/api/market/model'),
+  marketModelPrediction: (symbol: string) => json<MarketModelPrediction>(`/api/market/model/prediction/${encodeURIComponent(symbol)}`),
+  marketFundamentals: (symbol: string) => json<MarketFundamentals>(`/api/market/fundamentals/${encodeURIComponent(symbol)}`),
 }
 
 export const wsUrl = (id: string) => {
