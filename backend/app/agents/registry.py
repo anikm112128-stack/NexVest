@@ -1,4 +1,3 @@
-from .schemas import run_agent
 
 AGENTS = [
     {"id": "cio", "name": "Chief Intelligence Officer", "role": "Research supervisor", "specialty": "Coordinates assignments, challenges unsupported conclusions, and resolves on evidence quality.", "prompt": "You are the research supervisor. Make conclusions only from cited, validated evidence; surface missing research."},

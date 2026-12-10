@@ -10,13 +10,32 @@ from sqlalchemy import select, text
 from .agents.registry import AGENTS
 from .config import DEMO_COMPANY, DEMO_PRICE, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import Base, SessionLocal, engine
+from .models import (
+    AgentExecution,
+    Claim,
+    Company,
+    Debate,
+    Holding,
+    PortfolioMark,
+    Transaction,
+)
+from .models import (
+    Evidence as EvidenceRow,
+)
+from .models import (
+    Forecast as ForecastRow,
+)
+from .models import (
+    Investigation as InvestigationRow,
+)
+from .models import (
+    Portfolio as PortfolioRow,
+)
+from .models import (
+    Source as SourceRow,
+)
 from .portfolio.risk import assess_buy, current_drawdown_pct, suggested_order_value
 from .verification.checker import classify_demo_claim
-from .models import (
-    AgentExecution, Company, Debate, Evidence as EvidenceRow, Forecast as ForecastRow,
-    Holding, Investigation as InvestigationRow, Portfolio as PortfolioRow,
-    PortfolioMark, Source as SourceRow, Transaction, Claim,
-)
 
 log = logging.getLogger("nexvest.store")
 

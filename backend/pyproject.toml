@@ -1,0 +1,13 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 240
+
+[tool.ruff.lint]
+# Deliberate, small rule set: correctness, imports and modern syntax.
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+# timezone.utc vs UTC is stylistic; the codebase uses timezone.utc consistently.
+ignore = ["UP017"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests set environment variables before importing the app, so imports follow setup.
+"tests/*" = ["B011", "E402"]

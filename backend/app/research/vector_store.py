@@ -1,7 +1,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Evidence as EvidenceRow, EvidenceEmbedding, Source as SourceRow
+from ..models import Evidence as EvidenceRow
+from ..models import EvidenceEmbedding
+from ..models import Source as SourceRow
 
 
 def upsert_evidence_vector(session: Session, evidence_id: str, vector: list[float], model: str):

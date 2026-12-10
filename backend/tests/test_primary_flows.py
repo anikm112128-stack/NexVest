@@ -2,10 +2,10 @@
 
 import asyncio
 import os
-from pathlib import Path
 import unittest
-from uuid import uuid4
 from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
 
 os.environ["DATABASE_URL"] = "sqlite:///./nexvest_test.db"
 os.environ["AI_PROVIDER"] = "demo"
@@ -15,7 +15,7 @@ Path("nexvest_test.db").unlink(missing_ok=True)
 from fastapi import HTTPException
 
 from app.database import engine
-from app.main import agents, app, create_investigation, dashboard, health, paper_trade, portfolio_config, store, orchestrator
+from app.main import agents, app, create_investigation, dashboard, health, orchestrator, paper_trade, portfolio_config, store
 from app.schemas import InvestigationCreate, PortfolioConfig, TradeCreate
 
 
@@ -131,7 +131,9 @@ class PrimaryFlowTests(unittest.TestCase):
     def test_live_symbol_investigation_uses_price_packet(self):
         import time
         from unittest.mock import patch
+
         from fastapi.testclient import TestClient
+
         from app.data_sources import market
 
         fake_chart = {
@@ -261,8 +263,10 @@ class PrimaryFlowTests(unittest.TestCase):
 
     def test_portfolio_drawdown_gate_and_preview(self):
         from sqlalchemy import select
+
         from app.database import SessionLocal
-        from app.models import Portfolio as PortfolioRow, PortfolioMark
+        from app.models import Portfolio as PortfolioRow
+        from app.models import PortfolioMark
         from app.store import PORTFOLIO_NAME
 
         store.initialize()
@@ -291,7 +295,9 @@ class PrimaryFlowTests(unittest.TestCase):
 
     def test_request_guard_limits_body_and_rate(self):
         from unittest.mock import patch
+
         from fastapi.testclient import TestClient
+
         import app.main as main
 
         client = TestClient(app)

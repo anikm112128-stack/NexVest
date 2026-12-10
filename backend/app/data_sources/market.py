@@ -147,11 +147,11 @@ async def fetch_indices() -> list[dict]:
         return []
     results = await asyncio.gather(*(fetch_chart(symbol, range_="1mo") for symbol, _ in INDEX_SYMBOLS))
     rows = []
-    for (symbol, name), quote in zip(INDEX_SYMBOLS, results):
+    for (symbol, name), quote in zip(INDEX_SYMBOLS, results, strict=True):
         if quote:
             # `value` mirrors the demo snapshot shape so the UI can render live
             # and fallback rows with the same component.
-            rows.append({**quote, "name": name, "value": quote["price"]})
+            rows.append({**quote, "symbol": symbol, "name": name, "value": quote["price"]})
     return rows
 
 

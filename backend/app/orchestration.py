@@ -1,17 +1,16 @@
 import asyncio
 import logging
 import random
-from datetime import datetime, timezone
 from uuid import uuid4
 
-from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
+from .agents.registry import AGENT_BY_ID
 from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
 from .explain import plain_language_brief
 from .forecasting import SYNTHETIC_RETURNS, compute_forecast, daily_returns
-from .research.embeddings import embed_texts
 from .research.claims import build_claims_ledger
+from .research.embeddings import embed_texts
 from .research.price_metrics import price_metrics
 from .rumour_detection import DEMO_RUMOUR_POSTS, analyze_rumour_demo
 from .scenario import describe_shock
@@ -109,7 +108,7 @@ class Orchestrator:
             return
         if indexed:
             model, vectors = indexed
-            for record, vector in zip(self.store.evidence[investigation_id], vectors):
+            for record, vector in zip(self.store.evidence[investigation_id], vectors, strict=False):
                 self.store.save_embedding(record["id"], vector, model)
 
     async def run(self, investigation_id: str):

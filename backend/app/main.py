@@ -15,16 +15,16 @@ from .agents.registry import AGENTS
 from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
 from .data_sources import market
 from .data_sources.status import provider_status
+from .database import SessionLocal, engine
 from .models import MarketEvent
 from .orchestration import Orchestrator
+from .research.embeddings import embed_texts
+from .research.retrieval import lexical_evidence_search
+from .research.vector_store import pgvector_search
 from .rumour_detection import analyze_rumour_demo
 from .schemas import ForecastOutcome, InvestigationCreate, ManipulationScan, PortfolioConfig, ShockCreate, TradeCreate
 from .store import Store
 from .verification.manipulation import scan_text
-from .research.retrieval import lexical_evidence_search
-from .research.embeddings import embed_texts
-from .research.vector_store import pgvector_search
-from .database import SessionLocal, engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("nexvest.api")
