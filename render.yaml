@@ -15,5 +15,7 @@ services:
         value: sqlite:////tmp/nexvest.db
       - key: VECTOR_SEARCH_ENABLED
         value: "false"
+      - key: CORS_ORIGINS
+        value: https://nex-vest-psi.vercel.app,http://localhost:5173,http://127.0.0.1:5173
       - key: AGENT_STEP_DELAY_SECONDS
         value: "0.25"

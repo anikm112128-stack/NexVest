@@ -29,7 +29,7 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
     )
     schema_hint = json.dumps(AgentResult.model_json_schema(), ensure_ascii=False)
     system = f"{agent['prompt']}\n\n{system_policy(agent_id)}\n\nReturn structured JSON matching this schema: {schema_hint}"
-    timeout = httpx.Timeout(30.0, connect=10.0)
+    timeout = httpx.Timeout(55.0 if provider == "gnani" else 30.0, connect=10.0)
 
     if provider == "openai":
         key = os.getenv("OPENAI_API_KEY", "")
@@ -49,8 +49,27 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
             response = await client.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", headers={"x-goog-api-key": key}, json={"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user_content}]}], "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}})
             response.raise_for_status()
             content = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    elif provider == "gnani":
+        # Vercel owns GNANI_API_KEY. The backend reaches it through a
+        # serverless proxy authenticated with a separate shared secret;
+        # neither credential is shipped to the browser.
+        proxy_url = os.getenv("GNANI_PROXY_URL", "").strip()
+        proxy_token = os.getenv("NEXVEST_LLM_PROXY_TOKEN", "")
+        if not proxy_url or not proxy_token:
+            raise RuntimeError("AI_PROVIDER=gnani requires GNANI_PROXY_URL and NEXVEST_LLM_PROXY_TOKEN in the backend environment.")
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                proxy_url,
+                headers={"Authorization": f"Bearer {proxy_token}"},
+                json={"instructions": system, "input": user_content},
+            )
+            response.raise_for_status()
+            payload = response.json()
+            content = payload.get("output_text")
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError("Gnani proxy returned no model output.")
     else:
-        raise RuntimeError("AI_PROVIDER must be demo, openai, or gemini.")
+        raise RuntimeError("AI_PROVIDER must be demo, openai, gemini, or gnani.")
 
     try:
         result = AgentResult.model_validate_json(content)
