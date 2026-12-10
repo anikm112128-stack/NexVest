@@ -1,4 +1,4 @@
-import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Line, LineChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 
 const inrFormats = new Map<number, Intl.NumberFormat>()
@@ -17,8 +17,8 @@ export const inr = (n: number, digits = 2) => formatWith(inrFormats, { style: 'c
 export const number = (n: number, digits = 2) => formatWith(numberFormats, {}, digits, n)
 export function Sparkline({ values, positive = true }: { values: number[]; positive?: boolean }) {
   const data = values.map((value, idx) => ({ idx, value }))
-  const color = positive ? 'var(--green)' : 'var(--red)'
-  return <div className="sparkline"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data}><defs><linearGradient id={`fill-${positive ? 'green' : 'red'}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity={.22} /><stop offset="100%" stopColor={color} stopOpacity={0} /></linearGradient></defs><Tooltip content={() => null} /><Area type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} fill={`url(#fill-${positive ? 'green' : 'red'})`} isAnimationActive={false} /></AreaChart></ResponsiveContainer></div>
+  const color = positive ? 'var(--positive)' : 'var(--negative)'
+  return <div className="sparkline"><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><Tooltip content={() => null} /><Line type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
 }
 export function Change({ value, suffix = '%' }: { value: number; suffix?: string }) {
   const Icon = value > 0 ? ArrowUpRight : value < 0 ? ArrowDownRight : Minus
