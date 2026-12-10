@@ -172,7 +172,7 @@ export default function App() {
   const doTrade = async (side: 'BUY' | 'SELL', quantity: number) => {
     if (!selected || !Number.isInteger(quantity) || quantity <= 0) { setToast('Select a completed investigation and enter a whole-number quantity.'); return }
     setTradeBusy(true)
-    try { const next = await api.trade({ symbol: 'SIM:NVST', side, quantity, investigation_id: selected.id }); setPortfolio(next); setToast(`${side} saved to paper portfolio. No broker order was sent.`); void refresh(false) }
+    try { const next = await api.trade({ symbol: selected.symbol, side, quantity, investigation_id: selected.id }); setPortfolio(next); setToast(`${side} saved to paper portfolio. No broker order was sent.`); void refresh(false) }
     catch (error) { setToast(error instanceof Error ? error.message : 'Paper trade failed.') }
     finally { setTradeBusy(false) }
   }
