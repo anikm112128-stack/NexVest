@@ -51,7 +51,29 @@ The application is organised around the following workspaces:
 
 ### Screenshots
 
-No reusable section screenshot files are present in the repository or available as file attachments in this chat, so this README does not embed screenshot images. Open the [live preview](https://nex-vest-psi.vercel.app/). When image files are available, add them under docs/screenshots/ and replace this note with an image gallery for each workspace.
+The following screenshots show the main NexVest workspaces. They are stored in `docs/screenshots/` so they render directly on GitHub.
+
+| Command Centre | Investigations |
+|---|---|
+| ![NexVest Command Centre](docs/screenshots/command-centre.webp) | ![NexVest Investigations](docs/screenshots/investigations.webp) |
+
+| Agent Network | Agent Activity |
+|---|---|
+| ![NexVest Agent Network](docs/screenshots/agent-network.webp) | ![NexVest Agent Activity](docs/screenshots/agent-activity.webp) |
+
+| Evidence Graph | Prediction Court |
+|---|---|
+| ![NexVest Evidence Graph](docs/screenshots/evidence-graph.webp) | ![NexVest Prediction Court](docs/screenshots/prediction-court.webp) |
+
+| Rumour DNA | Market Intelligence |
+|---|---|
+| ![NexVest Rumour DNA](docs/screenshots/rumour-dna.webp) | ![NexVest Market Intelligence](docs/screenshots/market-intelligence.webp) |
+
+**Paper Portfolio**
+
+![NexVest Paper Portfolio](docs/screenshots/paper-portfolio.webp)
+
+[Open the live preview](https://nex-vest-psi.vercel.app/). All displayed market values and demo scenarios are synthetic unless a section explicitly identifies a historical source snapshot.
 
 ## Supported research cases and data labels
 
