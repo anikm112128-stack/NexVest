@@ -38,6 +38,10 @@ and hard to fool.**
    evidence traceability, source provenance, red-team review, forecast
    integrity, the paper-portfolio boundary and plain-language limits - grouped
    by review category and never collapsed into a made-up score.
+10. **Trains a market model.** A point-in-time NSE/BSE return classifier
+    (multinomial logistic regression) is trained from an attributed 99-symbol
+    sample, evaluated on a chronological holdout, and gated on data freshness
+    before it may inform anything.
 
 ## Honest by design
 
@@ -49,6 +53,10 @@ and hard to fool.**
   marked unverified rather than invented.
 - If a data provider fails, the API returns an explicit error. It never
   substitutes a made-up price.
+- **Market training sample** - attributed point-in-time NSE/BSE data (CC BY
+  4.0) covering 99 symbols through 2026-06-10. It is a sample, not the whole
+  universe, its probabilities are uncalibrated, and the freshness gate
+  deliberately withholds current predictions because the sample is stale.
 
 ## Architecture
 
@@ -58,10 +66,13 @@ backend/
     main.py            FastAPI routes, streaming, request guards
     orchestration.py   multi-agent workflow, shock rounds, judge reruns
     forecasting.py     empirical scenario probabilities
+    market_model.py   point-in-time NSE/BSE return classifier + freshness gate
+    train_market_model.py  reproducible training CLI
     explain.py         first-time investor brief
     scenario.py        shock impact briefs
     store.py           SQLAlchemy persistence + in-memory session state
     data_sources/      live market provider (Yahoo public), provider status
+    data_sources/market_training/  attributed dataset, model artifact, ATTRIBUTION.md
     research/          claims ledger, price metrics, retrieval, embeddings
     verification/      manipulation screen, claim classification
     portfolio/         risk limits, historical VaR
@@ -132,6 +143,9 @@ API keys are read on the backend only and are never sent to the browser.
 | GET | `/api/dashboard` | indices, stats, news, activity |
 | GET | `/api/market/indices` | live delayed index quotes |
 | GET | `/api/market/history/{symbol}` | daily closes for an Indian ticker |
+| GET | `/api/market/model` | point-in-time return model card |
+| GET | `/api/market/model/prediction/{symbol}` | freshness-gated model status |
+| GET | `/api/market/fundamentals/{symbol}` | attributed as-reported fundamentals |
 | GET | `/api/companies/search?q=` | resolve a company to NSE/BSE symbols |
 | POST | `/api/investigations` | start a research case |
 | GET | `/api/investigations/{id}/claims` | claims ledger |
@@ -159,11 +173,37 @@ docker run -p 10000:10000 nexvest
 check on `/api/health`). For a split deployment, host the frontend separately and
 set `VITE_API_URL` to the backend URL at build time.
 
+## Market training subsystem
+
+`backend/app/data_sources/market_training/` holds an attributed point-in-time
+dataset (CC BY 4.0): 359,852 daily observations across 99 NSE/BSE symbols
+(2010-06-10 → 2026-06-10), a 3,838-name survivorship universe, as-reported
+quarterly fundamentals for 17 symbols, and the trained model artifact. Source
+and revision are recorded in `ATTRIBUTION.md`.
+
+`market_model.py` builds lagged-return, volatility and drawdown features and
+predicts the next 20-session total-return bucket with a multinomial logistic
+regression. The model card records a chronological holdout (2023 onward, never
+used for fitting or regularization), leakage controls, class frequencies and
+whether probabilities are calibrated (they are not).
+
+Retrain reproducibly - the committed artifact is reproduced exactly:
+
+```powershell
+cd backend
+.venv\Scripts\python -m app.train_market_model
+```
+
+Predictions are gated: if the latest observation is older than the freshness
+window, the API returns `stale_data` instead of a number. The Market
+intelligence page shows the card, the gate and the attributed fundamentals for
+the selected symbol.
+
 ## Tests
 
 ```powershell
 cd backend
-.venv\Scripts\python -m unittest tests.test_primary_flows -v
+.venv\Scripts\python -m unittest discover -s tests -v
 ```
 
 The suite drives the full demo workflow, a live-symbol workflow with a mocked
@@ -192,6 +232,11 @@ disclosed sample - they are not promises about the future. See
 
 Fonts: Fraunces, Source Sans 3 and IBM Plex Mono, self-hosted under the SIL Open
 Font License.
+
+Market training data: [Finance-broski point-in-time NSE/BSE
+sample](https://github.com/Finance-broski/pit-data-sample), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Full attribution is
+kept in `backend/app/data_sources/market_training/ATTRIBUTION.md`.
 
 ## AI assistance
 

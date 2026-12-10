@@ -73,6 +73,34 @@ from recorded marks). One shared assessment powers both the dry-run
 `/api/portfolio/risk-check` and execution, so a preview cannot disagree with the
 trade. No order is ever routed to a broker.
 
+## Market training model
+
+- **Data.** Attributed point-in-time sample (Finance-broski, CC BY 4.0; see
+  `backend/app/data_sources/market_training/ATTRIBUTION.md`): 359,852 daily
+  corporate-action-adjusted total-return closes across 99 symbols from
+  2010-06-10 to 2026-06-10, a 3,838-name survivorship universe and 417
+  as-reported quarterly fundamental rows across 17 symbols.
+- **Target.** 20-session forward total-return bucket: below −5%, within ±5%,
+  above +5%.
+- **Features.** 1-, 5-, 20- and 60-session log returns, 20- and 60-session
+  realised volatility, and 60-session drawdown - all lagged at the issue date.
+- **Model.** Multinomial logistic regression trained with full-batch NumPy
+  gradient descent; L2 regularization is chosen on a 2021–2022 validation set.
+- **Chronological evaluation.** Development outcomes through 2022-12-31; 2023
+  onward is held out (13,979 samples). Holdout accuracy 46.8% vs 46.2% for the
+  training-prior baseline, Brier 0.627 vs 0.643, log loss 1.042 - a modest,
+  honest margin.
+- **Leakage controls.** Features use only prices dated at or before the issue
+  date; labels finish inside their split; test-period outcomes were excluded
+  from regularization selection and model fitting; means, scales and
+  coefficients for the test score come from development data only; samples are
+  spaced five sessions apart but still overlap.
+- **Freshness gate.** The sample's last observation is 2026-06-10 and is stale
+  by the model's own 10-day rule, so in-sample symbols return `stale_data`
+  rather than a current prediction; symbols outside the 99-symbol sample return
+  `symbol_not_in_sample`. Probabilities are uncalibrated and this is not a
+  current-market feed.
+
 ## Rumour DNA
 
 A fictional repeated-claim scenario is scored on observable indicators:
