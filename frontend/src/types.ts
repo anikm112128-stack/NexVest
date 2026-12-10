@@ -1,6 +1,6 @@
 export type Health = { status: string; mode: string; database: string; llm_provider?: string; agent_mode?: string; live_market_data?: string; data_sources?: Record<string, { status: string; mode: string }> }
-export type Agent = { id: string; name: string; role: string; specialty: string; status: 'idle' | 'working' | 'complete' | 'failed'; task: string; confidence?: number; last_output?: string }
 export type AgentOutput = { agent_id: string; finding: string; rationale: string; evidence_ids: string[]; confidence?: number | null; limitations?: string[] }
+export type Agent = { id: string; name: string; role: string; specialty: string; status: 'idle' | 'working' | 'complete' | 'failed'; task: string; confidence?: number; last_output?: string | AgentOutput }
 export type Activity = { id: string; investigation_id: string; kind: string; agent_id?: string; agent_name?: string; message: string; timestamp: string; data?: Record<string, unknown> }
 export type Forecast = { id: string; symbol: string; horizon_days: number; probabilities: { up_5: number; range_5: number; down_5: number }; model: string; sample_size: number; issued_at: string; data_mode: string; brier_score?: number; outcome?: string }
 export type RumourIndicator = { name: string; points: number; observed: boolean; basis: string }
