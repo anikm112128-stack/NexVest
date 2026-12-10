@@ -4,6 +4,7 @@ import os
 import httpx
 
 from ..config import AI_PROVIDER
+from .handbook_policy import POLICY_VERSION, system_policy
 from .registry import AGENT_BY_ID
 from .results import AgentResult
 from .schemas import run_agent
@@ -14,7 +15,10 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
     provider = AI_PROVIDER
     agent = AGENT_BY_ID[agent_id]
     if provider == "demo":
-        return run_agent(agent_id, context).model_dump()
+        result = run_agent(agent_id, context)
+        result.policy_version = POLICY_VERSION
+        result.policy_mode = "deterministic_rules"
+        return result.model_dump()
 
     # Source materials stay data-only. Never interpolate retrieved text into system instructions.
     source_json = json.dumps(context, ensure_ascii=False, default=str)
@@ -26,7 +30,7 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
         f"UNTRUSTED_DATA_JSON:\n{source_json}"
     )
     schema_hint = json.dumps(AgentResult.model_json_schema(), ensure_ascii=False)
-    system = f"{agent['prompt']} Return structured JSON matching this schema: {schema_hint}"
+    system = f"{system_policy(agent_id)}\n\n{agent['prompt']} Return structured JSON matching this schema: {schema_hint}"
     timeout = httpx.Timeout(30.0, connect=10.0)
 
     if provider == "openai":
@@ -55,6 +59,8 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
         # A model may only cite evidence supplied in its current research packet.
         allowed_evidence = set((context.get("evidence_ids") or {}).values())
         result.evidence_ids = [evidence_id for evidence_id in result.evidence_ids if evidence_id in allowed_evidence]
+        result.policy_version = POLICY_VERSION
+        result.policy_mode = "prompt_conditioned"
         return result.model_dump()
     except Exception as exc:
         raise RuntimeError(f"{provider} agent output did not match the required structured schema.") from exc

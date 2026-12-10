@@ -69,6 +69,8 @@ class PrimaryFlowTests(unittest.TestCase):
             self.assertEqual(investigation["report"]["plain_language"]["glossary"][0]["term"], "Operating margin")
             self.assertEqual(investigation["report"]["manipulation"]["verdict"], "REJECT")
             self.assertEqual(investigation["report"]["claims_ledger"]["coverage_pct"], 100.0)
+            self.assertEqual(investigation["report"]["handbook_audit"]["status"], "pass")
+            self.assertEqual(len(investigation["report"]["handbook_audit"]["checks"]), 8)
             self.assertIn("official company disclosure was retrieved", investigation["report"]["forensic"]["rationale"])
             self.assertGreaterEqual(len(investigation["events"]), 20)
             self.assertEqual(store.bus.events[investigation_id][-1]["kind"], "investigation.completed")
@@ -379,12 +381,52 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertTrue(item["report"]["scenario_review"]["injection_detected"])
         self.assertEqual(item["report"]["scenario_review"]["manipulation"]["verdict"], "REJECT")
         self.assertEqual(item["report"]["red_team"]["finding"], "Prompt-like content isolated")
+        self.assertEqual(item["report"]["handbook_audit"]["policy_version"], "nexvest-research-handbook-v1")
         self.assertEqual(len(store.evidence[investigation_id]), 1)
         self.assertEqual(store.evidence[investigation_id][0]["status"], "untrusted")
         self.assertEqual(feed[0]["id"], queued.json()["item"]["id"])
         with self.assertRaises(HTTPException) as missing:
             drive(add_judge_feed_item(JudgeFeedItemCreate(**{**payload, "investigation_id": "not-a-case"})))
         self.assertEqual(missing.exception.status_code, 404)
+
+    def test_handbook_audit_passes_and_flags_unknown_evidence(self):
+        from app.agents.handbook_audit import REQUIRED_AGENT_IDS, audit_handbook_compliance
+        from app.agents.handbook_policy import POLICY_VERSION, system_policy
+
+        policies = [system_policy(agent_id) for agent_id in REQUIRED_AGENT_IDS]
+        self.assertEqual(len(policies), 8)
+        self.assertEqual(len(set(policies)), 8)
+        self.assertTrue(all(POLICY_VERSION in policy for policy in policies))
+        results = {
+            agent_id: {
+                "agent_id": agent_id,
+                "finding": f"{agent_id} review complete",
+                "rationale": "Reviewed only the supplied case evidence and stated its limits.",
+                "evidence_ids": ["evidence-1"] if agent_id in {"research", "bull", "bear", "forensic", "red_team", "cio"} else [],
+                "policy_version": POLICY_VERSION,
+                "policy_mode": "deterministic_rules",
+            }
+            for agent_id in REQUIRED_AGENT_IDS
+        }
+        results["forecast"]["finding"] = "Forecast withheld: valid issuer returns unavailable"
+        results["portfolio"]["finding"] = "No paper allocation"
+        results["portfolio"]["rationale"] = "No simulated position is justified by incomplete evidence."
+        evidence = [{"id": "evidence-1", "source": "Demo source", "date": "2025-09-30", "detail": "Synthetic record", "data_mode": "synthetic_demo"}]
+        report = {"summary": "A clear evidence-limited conclusion for this case.", "limitations": ["Synthetic case only; live data unavailable."]}
+        audit = audit_handbook_compliance(agent_results=results, evidence=evidence, forecast=None, report=report, data_mode="synthetic_demo")
+        self.assertEqual(audit["status"], "pass")
+        self.assertEqual(next(check for check in audit["checks"] if check["id"] == "forecast_integrity")["status"], "withheld")
+        self.assertNotIn("aggregate_score", audit)
+        results["bull"]["evidence_ids"] = ["invented-id"]
+        results["bear"]["policy_version"] = "unversioned"
+        audit = audit_handbook_compliance(agent_results=results, evidence=evidence, forecast=None, report=report, data_mode="synthetic_demo")
+        checks = {check["id"]: check for check in audit["checks"]}
+        self.assertEqual(audit["status"], "review_required")
+        self.assertFalse(checks["evidence_traceability"]["passed"])
+        self.assertFalse(checks["policy_trace"]["passed"])
+        poisoned = {**report, "scenario_review": {"item": {"kind": "poisoned_document"}, "injection_detected": False}}
+        audit = audit_handbook_compliance(agent_results=results, evidence=evidence, forecast=None, report=poisoned, data_mode="synthetic_demo")
+        self.assertFalse(next(check for check in audit["checks"] if check["id"] == "red_team_review")["passed"])
 
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct

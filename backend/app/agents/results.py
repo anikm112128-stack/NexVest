@@ -8,3 +8,5 @@ class AgentResult(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     confidence: float | None = Field(default=None, ge=0, le=1)
     limitations: list[str] = Field(default_factory=list)
+    policy_version: str | None = None
+    policy_mode: str | None = None

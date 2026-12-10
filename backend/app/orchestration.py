@@ -3,6 +3,7 @@ import logging
 import random
 from uuid import uuid4
 
+from .agents.handbook_audit import audit_handbook_compliance
 from .agents.provider import execute_agent
 from .agents.registry import AGENT_BY_ID
 from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
@@ -71,7 +72,7 @@ class Orchestrator:
         else:
             seeds = EVIDENCE_SEEDS
         for key, label, kind, source, date, detail in seeds:
-            record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
+            record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research", "data_mode": "live_delayed" if item.get("data_mode") == "live_delayed" else "synthetic_demo"}
             self.store.add_evidence(investigation_id, record)
             evidence_refs[key] = record["id"]
             self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
@@ -97,6 +98,12 @@ class Orchestrator:
     def _live_returns(self, item: dict) -> list[float] | None:
         history = item.get("price_history") or []
         return daily_returns(history) if len(history) > 21 else None
+
+    def _handbook_audit(self, investigation_id: str, report: dict, forecast: dict | None, data_mode: str) -> dict:
+        """Run the visible handbook checks over this case's recorded outputs."""
+        prefix = f"{investigation_id}:"
+        results = {key[len(prefix):]: value for key, value in self.store.agent_outputs.items() if key.startswith(prefix)}
+        return audit_handbook_compliance(agent_results=results, evidence=self.store.evidence.get(investigation_id, []), forecast=forecast, report=report, data_mode=data_mode)
 
     async def _embed_evidence(self, investigation_id: str):
         if not (VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql"):
@@ -141,6 +148,7 @@ class Orchestrator:
             returns = self._live_returns(item) if live else None
             forecast = compute_forecast(item["symbol"], investigation_id, returns=returns, data_mode=item.get("data_mode", "synthetic_demo"))
             self.store.save_forecast(forecast)
+            forecast_agent = await self._agent(investigation_id, "forecast", "Review the quantitative scenario distribution", {**packet_context, "forecast": forecast})
             self._emit(investigation_id, "forecast.recorded", f"A pre-outcome empirical scenario forecast was recorded from {forecast['sample_description'].split(';')[0]}.", "forecast", {"forecast": forecast})
             portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
@@ -150,9 +158,10 @@ class Orchestrator:
                 f"The issuer packet is {'synthetic and fictional' if not live else 'price-derived and incomplete'}.",
                 "Forecast estimates scenario frequencies from the disclosed return sample, not real-world expected returns.",
             ]
-            report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "manipulation": manipulation, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
+            report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast_agent": forecast_agent, "forecast": forecast, "rumour": rumour, "manipulation": manipulation, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
             report["plain_language"] = plain_language_brief(report, company=item["company"], symbol=item["symbol"])
             report["claims_ledger"] = build_claims_ledger(report, self.store.evidence.get(investigation_id, []))
+            report["handbook_audit"] = self._handbook_audit(investigation_id, report, forecast, item.get("data_mode", "synthetic_demo"))
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
             log.info("Investigation %s completed", investigation_id)
@@ -211,6 +220,8 @@ class Orchestrator:
             forecast = previous_forecast
             if feed_item["kind"] in SHOCK_NAMES:
                 forecast = (await self.shock(investigation_id, feed_item["kind"], 2))["after"]
+            else:
+                await self._agent(investigation_id, "forecast", "Re-check the recorded distribution without treating text as price data", {**context, "forecast": forecast})
             base_report = dict(self.store.investigations[investigation_id].get("report") or previous_report)
             portfolio = await self._agent(investigation_id, "portfolio", "Apply the existing paper risk gate; do not place an order", {**context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the update using source quality and portfolio constraints", {**context, "arguments": [bull, bear, forensic, red, portfolio], "forecast": forecast})
@@ -219,6 +230,7 @@ class Orchestrator:
             report = {**base_report, "summary": cio["rationale"], "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "manipulation": manipulation, "forecast_method": "Hypothetical stress applied to the return sample only; judge text never becomes a numeric observation." if feed_item["kind"] in SHOCK_NAMES else "Unverified text evidence only; the recorded forecast is unchanged.", "decision": "No trade; primary-source verification remains required."}}
             report["plain_language"] = plain_language_brief(report, company=item["company"], symbol=item["symbol"])
             report["claims_ledger"] = build_claims_ledger(report, self.store.evidence.get(investigation_id, []))
+            report["handbook_audit"] = self._handbook_audit(investigation_id, report, forecast, item.get("data_mode", "synthetic_demo"))
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report.get("sentiment"))
             self._emit(investigation_id, "scenario.reviewed", "The judge item was reviewed; unsupported claims stayed outside verified thesis inputs.", "cio", {"report": report, "feed_item_id": feed_item["id"]})
             self._emit(investigation_id, "investigation.completed", "The updated investigation completed with the verification gate intact.", "cio", {"report": report, "evidence_count": len(self.store.evidence.get(investigation_id, []))})
@@ -253,5 +265,11 @@ class Orchestrator:
         snapshot = self.store.portfolio_snapshot()
         brief = describe_shock(shock=drawn, shock_name=names[drawn], severity=severity, before=before, after=after, returns=returns or SYNTHETIC_RETURNS.tolist(), invested=snapshot["invested"], market={**item.get("market", {}), "symbol": item["symbol"]})
         impact = {"previous": before["probabilities"], "updated": after["probabilities"], "probability_delta": brief["probability_delta"], "model_note": "Return sample with an explicit per-session stress shift; not a real market repricing", "portfolio_value_at_risk_demo": brief["portfolio_impact"]["one_day_var_95"], "severity": severity}
+        previous_report = dict(item.get("report") or {})
+        history = list(previous_report.get("review_history", []))
+        history.append({"reviewed_at": now_iso(), "kind": "market_shock", "previous_forecast_id": (before or {}).get("id"), "previous_decision": previous_report.get("decision"), "summary": previous_report.get("summary")})
+        updated_report = {**previous_report, "forecast": after, "review_history": history, "scenario_review": {"kind": drawn, "verification": "hypothetical simulation", "forecast_method": impact["model_note"], "decision": previous_report.get("decision", "WATCHLIST")}}
+        updated_report["handbook_audit"] = self._handbook_audit(investigation_id, updated_report, after, item.get("data_mode", "synthetic_demo"))
+        self.store.update_investigation(investigation_id, report=updated_report, forecast=after)
         self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": drawn, "severity": severity, "before": before, "after": after, "impact": impact, "brief": brief, "agent_result": result})
         return {"before": before, "after": after, "drawn_kind": drawn, "severity": severity, "impact": impact, "brief": brief, "data_mode": item.get("data_mode", "synthetic_demo"), "label": "SIMULATION ONLY"}

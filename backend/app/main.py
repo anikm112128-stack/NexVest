@@ -269,6 +269,17 @@ def investigation_claims(investigation_id: str):
     return ledger
 
 
+@app.get("/api/investigations/{investigation_id}/audit")
+def investigation_audit(investigation_id: str):
+    item = store.investigations.get(investigation_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Investigation not found in this session")
+    audit = (item.get("report") or {}).get("handbook_audit")
+    if not audit:
+        raise HTTPException(status_code=409, detail="The handbook audit is available after the investigation completes.")
+    return audit
+
+
 @app.get("/api/evidence")
 def evidence(investigation_id: str | None = Query(default=None, max_length=64)):
     return _evidence_rows(investigation_id)

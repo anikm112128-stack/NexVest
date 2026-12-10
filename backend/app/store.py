@@ -139,7 +139,7 @@ class Store:
             self.evidence[row.id] = []
         for row in db.scalars(select(EvidenceRow).order_by(EvidenceRow.created_at)).all():
             source = db.get(SourceRow, row.source_id) if row.source_id else None
-            evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "date": source.source_date if source else "Unknown", "detail": row.detail, "agent": row.agent_id}
+            evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "date": source.source_date if source else "Unknown", "detail": row.detail, "agent": row.agent_id, "data_mode": self.investigations.get(row.investigation_id, {}).get("data_mode", "synthetic_demo")}
             self.evidence.setdefault(row.investigation_id, []).append(evidence)
         for item in self.investigations.values():
             item["evidence_count"] = len(self.evidence.get(item["id"], []))
