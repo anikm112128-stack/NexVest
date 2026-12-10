@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -9,7 +10,8 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.registry import AGENTS
-from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
+from .data_sources import market
 from .data_sources.status import provider_status
 from .models import MarketEvent
 from .orchestration import Orchestrator
@@ -82,11 +84,11 @@ def _evidence_rows(investigation_id: str | None = None) -> list[dict]:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "mode": "synthetic_demo", "database": store.database_status, "live_market_data": "unavailable", "llm_provider": AI_PROVIDER, "agent_mode": "deterministic demonstration workers" if AI_PROVIDER == "demo" else "configured structured model provider", "data_sources": provider_status(engine.dialect.name, store.database_status == "connected")}
+    return {"status": "ok", "mode": "synthetic_demo", "database": store.database_status, "live_market_data": "yahoo_finance_delayed" if LIVE_MARKET_DATA else "unavailable", "market_provider": market.status(), "llm_provider": AI_PROVIDER, "agent_mode": "deterministic demonstration workers" if AI_PROVIDER == "demo" else "configured structured model provider", "data_sources": provider_status(engine.dialect.name, store.database_status == "connected")}
 
 
 @app.get("/api/dashboard")
-def dashboard():
+async def dashboard():
     all_items = sorted(store.investigations.values(), key=lambda x: x["created_at"], reverse=True)
     activities = sorted((event for item in all_items for event in item.get("events", [])), key=lambda e: e["timestamp"], reverse=True)[:12]
     portfolio = store.portfolio_snapshot()
@@ -94,15 +96,17 @@ def dashboard():
     active_agents = sum(status == "working" for status in store.agent_states.values())
     latest_report = next((item.get("report") for item in all_items if item.get("report")), None)
     latest_confidence = latest_report.get("cio", {}).get("confidence", 0) if latest_report else 0
+    live_indices = await market.fetch_indices()
     return {
         "mode": "SYNTHETIC DEMONSTRATION",
-        "market_status": "NO LIVE FEED · SIMULATION ONLY",
-        "indices": INDEX_SNAPSHOT,
+        "market_status": "LIVE · DELAYED PUBLIC FEED" if live_indices else "NO LIVE FEED · SIMULATION ONLY",
+        "indices": live_indices or INDEX_SNAPSHOT,
+        "indices_source": "live_delayed" if live_indices else "synthetic_demo",
         "stats": {"active_investigations": active_investigations, "active_agents": active_agents, "portfolio_value": portfolio["value"], "portfolio_pnl": portfolio["unrealized_pnl"] + portfolio["realized_pnl"], "research_confidence": latest_confidence},
         "news": DEMO_NEWS,
         "investigations": [_investigation_public(item) for item in all_items[:6]],
         "activity": activities,
-        "note": "All dashboard values and scenario records are synthetic. Live market feeds and official company disclosures are not connected.",
+        "note": "Live index quotes are unofficial and delayed when available; company research inputs and scenario records remain synthetic and clearly labelled." if live_indices else "All dashboard values and scenario records are synthetic. Live market feeds and official company disclosures are not connected.",
     }
 
 
@@ -122,10 +126,50 @@ def agent_detail(agent_id: str):
 
 
 @app.get("/api/companies/search")
-def company_search(q: str = ""):
-    if q and q.lower() not in {DEMO_SYMBOL.lower(), "nvst", "nexvest", DEMO_COMPANY.lower()}:
-        return {"results": [], "status": "unavailable", "message": "Live company discovery is disconnected in demo mode. Use the fictional SIM:NVST issuer."}
-    return {"results": [{"symbol": DEMO_SYMBOL, "name": DEMO_COMPANY, "exchange": "SIM", "sector": "Industrials", "data_mode": "synthetic_demo", "price": DEMO_PRICE, "change_pct": .82}], "status": "synthetic_demo"}
+async def company_search(q: str = Query(default="", max_length=80)):
+    query = q.strip()
+    demo_row = {"symbol": DEMO_SYMBOL, "name": DEMO_COMPANY, "exchange": "SIM", "sector": "Industrials", "data_mode": "synthetic_demo", "price": DEMO_PRICE, "change_pct": .82}
+    if query:
+        live_rows = await market.search_companies(query)
+        if live_rows:
+            return {"results": live_rows, "status": "live_delayed", "message": market.PROVENANCE}
+    if not query or query.lower() in {DEMO_SYMBOL.lower(), "nvst", "nexvest", DEMO_COMPANY.lower()}:
+        return {"results": [demo_row], "status": "synthetic_demo", "message": "Fictional demo issuer. No real security is represented."}
+    return {"results": [], "status": "unavailable", "message": "No matching Indian equity found. Try another company name or the fictional SIM:NVST issuer."}
+
+
+SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,24}$")
+
+
+@app.get("/api/market/indices")
+async def market_indices():
+    live_indices = await market.fetch_indices()
+    return {
+        "indices": live_indices or INDEX_SNAPSHOT,
+        "data_mode": "live_delayed" if live_indices else "synthetic_demo",
+        "provenance": market.PROVENANCE if live_indices else "Synthetic demo sample - not a market quote",
+        "provider": market.status(),
+    }
+
+
+@app.get("/api/market/quote/{symbol}")
+async def market_quote(symbol: str):
+    if not SYMBOL_PATTERN.match(symbol):
+        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    quote = await market.fetch_chart(symbol.upper())
+    if quote is None:
+        raise HTTPException(status_code=503, detail="Live quote unavailable. The public data provider did not respond; no price was invented.")
+    return quote
+
+
+@app.get("/api/market/history/{symbol}")
+async def market_history(symbol: str, range: str = Query(default="1y", pattern="^(1mo|3mo|6mo|1y|2y|5y)$")):
+    if not SYMBOL_PATTERN.match(symbol):
+        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    history = await market.fetch_history(symbol.upper(), range)
+    if history is None:
+        raise HTTPException(status_code=503, detail="Historical data unavailable. The public data provider did not respond; no series was invented.")
+    return history
 
 
 @app.get("/api/investigations")

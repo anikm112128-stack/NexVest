@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 os.environ["DATABASE_URL"] = "sqlite:///./nexvest_test.db"
 os.environ["AI_PROVIDER"] = "demo"
+os.environ["LIVE_MARKET_DATA"] = "false"
 Path("nexvest_test.db").unlink(missing_ok=True)
 
 from fastapi import HTTPException
@@ -97,7 +98,7 @@ class PrimaryFlowTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as locked:
                 portfolio_config(PortfolioConfig(initial_capital=2_000_000, cash_reserve_pct=15, max_position_pct=10, max_drawdown_pct=12))
             self.assertEqual(locked.exception.status_code, 409)
-            self.assertEqual(dashboard()["stats"]["portfolio_value"], 1_000_000)
+            self.assertEqual(drive(dashboard())["stats"]["portfolio_value"], 1_000_000)
 
             forecast_id = investigation["forecast"]["id"]
             probabilities = investigation["forecast"]["probabilities"]
