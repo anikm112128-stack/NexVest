@@ -64,6 +64,10 @@ class EventBus:
         self.subscribers.setdefault(investigation_id, set()).add(queue)
         return queue
 
+    def replay(self, investigation_id: str) -> list[dict]:
+        """Recorded events for a reconnecting client, oldest first (bounded copy)."""
+        return list(self.events.get(investigation_id, []))
+
     def unsubscribe(self, investigation_id: str, queue: asyncio.Queue):
         queues = self.subscribers.get(investigation_id)
         if queues is not None:

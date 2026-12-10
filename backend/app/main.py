@@ -495,7 +495,7 @@ async def investigation_stream(websocket: WebSocket, investigation_id: str):
     try:
         # Subscribe first, then replay; clients deduplicate by event ID to close the race safely.
         await websocket.send_json({"kind": "stream.ready", "investigation_id": investigation_id, "timestamp": datetime.now(timezone.utc).isoformat(), "message": "Backend event stream connected"})
-        for event in store.bus.events.get(investigation_id, []):
+        for event in store.bus.replay(investigation_id):
             await websocket.send_json(event)
         while True:
             event = await queue.get()
