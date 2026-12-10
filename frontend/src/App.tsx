@@ -50,6 +50,7 @@ export default function App() {
   const [presentation, setPresentation] = useState(false)
   const [presentationStep, setPresentationStep] = useState(0)
   const selectedIdRef = useRef<string | undefined>(undefined)
+  const refreshInFlightRef = useRef(false)
 
   const selected = useMemo(() => investigations.find(item => item.id === selectedId) ?? dashboard?.investigations.find(item => item.id === selectedId), [investigations, dashboard, selectedId])
   const socketEvents = selectedId ? streamEvents.filter(event => event.investigation_id === selectedId) : []
@@ -58,21 +59,40 @@ export default function App() {
   useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
 
   const refresh = useCallback(async (initial = false) => {
+    if (refreshInFlightRef.current) return
+    refreshInFlightRef.current = true
     if (initial) setLoading(true)
-    const [h, d, a, i, f, p, r, n] = await Promise.allSettled([api.health(), api.dashboard(), api.agents(), api.investigations(), api.forecasts(), api.portfolio(), api.rumours(), api.feedItems()])
-    if (h.status === 'fulfilled') setHealth(h.value); else setHealth(null)
-    if (d.status === 'fulfilled') setDashboard(d.value)
-    if (a.status === 'fulfilled') setAgents(a.value)
-    if (i.status === 'fulfilled') setInvestigations(i.value)
-    if (f.status === 'fulfilled') setForecasts(f.value)
-    if (p.status === 'fulfilled') setPortfolio(p.value)
-    if (r.status === 'fulfilled') setRumours(r.value)
-    if (n.status === 'fulfilled') setFeedItems(n.value)
-    if (i.status === 'fulfilled' && i.value.length && !selectedIdRef.current) setSelectedId(i.value[0].id)
-    setLoading(false)
+    try {
+      const [h, d, a, i, f, p, r, n] = await Promise.allSettled([api.health(), api.dashboard(), api.agents(), api.investigations(), api.forecasts(), api.portfolio(), api.rumours(), api.feedItems()])
+      if (h.status === 'fulfilled') setHealth(h.value); else setHealth(null)
+      if (d.status === 'fulfilled') setDashboard(d.value)
+      if (a.status === 'fulfilled') setAgents(a.value)
+      if (i.status === 'fulfilled') setInvestigations(i.value)
+      if (f.status === 'fulfilled') setForecasts(f.value)
+      if (p.status === 'fulfilled') setPortfolio(p.value)
+      if (r.status === 'fulfilled') setRumours(r.value)
+      if (n.status === 'fulfilled') setFeedItems(n.value)
+      if (i.status === 'fulfilled' && i.value.length && !selectedIdRef.current) setSelectedId(i.value[0].id)
+    } finally {
+      setLoading(false)
+      refreshInFlightRef.current = false
+    }
   }, [])
 
-  useEffect(() => { void refresh(true); const timer = window.setInterval(() => void refresh(false), 12_000); return () => window.clearInterval(timer) }, [refresh])
+  useEffect(() => {
+    void refresh(true)
+    // Poll slowly while the tab is visible and refresh immediately when it is
+    // focused again; the WebSocket carries live events in between.
+    const refreshWhenVisible = () => { if (document.visibilityState === 'visible') void refresh(false) }
+    const timer = window.setInterval(refreshWhenVisible, 30_000)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    window.addEventListener('focus', refreshWhenVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      window.removeEventListener('focus', refreshWhenVisible)
+    }
+  }, [refresh])
 
   useEffect(() => {
     setEvidence([])
@@ -97,7 +117,7 @@ export default function App() {
         try {
           const event = JSON.parse(message.data) as ActivityItem
           if (event.kind === 'stream.ready') { setStreamState('connected'); return }
-          if (event.id) setStreamEvents(previous => previous.some(existing => existing.id === event.id) ? previous : [...previous, event])
+          if (event.id) setStreamEvents(previous => previous.some(existing => existing.id === event.id) ? previous : [...previous.slice(-299), event])
           if (event.kind === 'evidence.added' && event.data?.evidence) setEvidence(previous => previous.some(row => row.id === (event.data!.evidence as Evidence).id) ? previous : [...previous, event.data!.evidence as Evidence])
           if (event.kind === 'investigation.completed' || event.kind === 'investigation.failed' || event.kind === 'shock.completed') void refresh(false)
         } catch { /* Ignore malformed frames and keep the connection status visible. */ }
