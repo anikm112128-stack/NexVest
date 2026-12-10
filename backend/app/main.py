@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agents.registry import AGENTS
-from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
+from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
 from .data_sources import market
 from .data_sources.status import provider_status
 from .models import MarketEvent
@@ -37,7 +37,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="NexVest Financial Intelligence API", version="0.1.0", lifespan=lifespan)
-ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+ALLOWED_ORIGINS = FRONTEND_ORIGINS
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
 
 

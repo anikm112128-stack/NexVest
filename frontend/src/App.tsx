@@ -78,21 +78,35 @@ export default function App() {
 
   useEffect(() => {
     if (!selectedId || !backendConnected) { setStreamState('disconnected'); return }
-    setStreamState('connecting')
-    const socket = new WebSocket(wsUrl(selectedId))
-    socket.onopen = () => setStreamState('connected')
-    socket.onmessage = message => {
-      try {
-        const event = JSON.parse(message.data) as ActivityItem
-        if (event.kind === 'stream.ready') { setStreamState('connected'); return }
-        if (event.id) setStreamEvents(previous => previous.some(existing => existing.id === event.id) ? previous : [...previous, event])
-        if (event.kind === 'evidence.added' && event.data?.evidence) setEvidence(previous => previous.some(row => row.id === (event.data!.evidence as Evidence).id) ? previous : [...previous, event.data!.evidence as Evidence])
-        if (event.kind === 'investigation.completed' || event.kind === 'investigation.failed' || event.kind === 'shock.completed') void refresh(false)
-      } catch { /* Ignore malformed frames and keep the connection status visible. */ }
+    let live = true
+    let socket: WebSocket | undefined
+    let retry: number | undefined
+    let attempt = 0
+    const connect = () => {
+      if (!live) return
+      setStreamState('connecting')
+      socket = new WebSocket(wsUrl(selectedId))
+      socket.onopen = () => { attempt = 0; setStreamState('connected') }
+      socket.onmessage = message => {
+        try {
+          const event = JSON.parse(message.data) as ActivityItem
+          if (event.kind === 'stream.ready') { setStreamState('connected'); return }
+          if (event.id) setStreamEvents(previous => previous.some(existing => existing.id === event.id) ? previous : [...previous, event])
+          if (event.kind === 'evidence.added' && event.data?.evidence) setEvidence(previous => previous.some(row => row.id === (event.data!.evidence as Evidence).id) ? previous : [...previous, event.data!.evidence as Evidence])
+          if (event.kind === 'investigation.completed' || event.kind === 'investigation.failed' || event.kind === 'shock.completed') void refresh(false)
+        } catch { /* Ignore malformed frames and keep the connection status visible. */ }
+      }
+      socket.onerror = () => socket?.close()
+      socket.onclose = () => {
+        if (!live) return
+        setStreamState('disconnected')
+        // Reconnect with exponential backoff so a backend restart never
+        // leaves the desk silently offline during a live demo.
+        retry = window.setTimeout(connect, Math.min(1000 * 2 ** attempt++, 15_000))
+      }
     }
-    socket.onerror = () => setStreamState('disconnected')
-    socket.onclose = () => setStreamState('disconnected')
-    return () => socket.close()
+    connect()
+    return () => { live = false; if (retry) window.clearTimeout(retry); socket?.close() }
   }, [selectedId, backendConnected, refresh])
 
   useEffect(() => {

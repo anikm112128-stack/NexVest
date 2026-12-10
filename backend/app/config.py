@@ -21,3 +21,13 @@ VECTOR_SEARCH_ENABLED = _env_bool("VECTOR_SEARCH_ENABLED", False)
 LIVE_MARKET_DATA = _env_bool("LIVE_MARKET_DATA", True)
 MARKET_HTTP_TIMEOUT = float(os.getenv("MARKET_HTTP_TIMEOUT", "6"))
 MARKET_CACHE_TTL = int(os.getenv("MARKET_CACHE_TTL", "30"))
+# Comma-separated browser origins allowed to call the API and open event
+# sockets. Localhost dev ports are allowed by default; tighten in production.
+FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "FRONTEND_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174",
+    ).split(",")
+    if origin.strip()
+]
