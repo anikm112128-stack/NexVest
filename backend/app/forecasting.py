@@ -17,8 +17,8 @@ MIN_WINDOWS = 12
 
 def daily_returns(closes: list[float]) -> list[float]:
     """Simple close-to-close returns, dropping non-positive or missing prices."""
-    clean = [float(value) for value in closes if value is not None and float(value) > 0]
-    return [clean[index] / clean[index - 1] - 1 for index in range(1, len(clean))]
+    clean = [value for value in (float(item) for item in closes if item is not None) if value > 0]
+    return [current / previous - 1 for previous, current in zip(clean, clean[1:])]
 
 
 def scenario_probabilities(shock: str | None = None, returns: list[float] | None = None, shock_scale: float = 1.0) -> tuple[dict, int, str]:
@@ -28,7 +28,9 @@ def scenario_probabilities(shock: str | None = None, returns: list[float] | None
     forecast of the future - only as the frequency of past overlapping windows.
     Returns ``(probabilities, window_count, sample_label)``.
     """
-    if returns and len(returns) >= HORIZON + MIN_WINDOWS:
+    # `returns` may be a NumPy array, whose truth value is ambiguous; test for
+    # presence explicitly so an array is accepted like a list.
+    if returns is not None and len(returns) >= HORIZON + MIN_WINDOWS:
         sample = np.asarray(returns, dtype=float)
         label = f"{len(sample)} observed daily returns"
     else:
