@@ -176,6 +176,9 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertEqual(response.headers["x-content-type-options"], "nosniff")
         self.assertEqual(response.headers["x-frame-options"], "DENY")
         self.assertEqual(response.headers["referrer-policy"], "no-referrer")
+        self.assertEqual(response.headers["permissions-policy"], "camera=(), microphone=(), geolocation=()")
+        self.assertEqual(response.headers["cross-origin-resource-policy"], "same-origin")
+        self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertIn("frame-ancestors 'none'", response.headers["content-security-policy"])
         self.assertEqual(client.get("/api/research/search", params={"q": "x" * 201}).status_code, 422)
         self.assertIsNone(client.get("/api/health", headers={"origin": "http://evil.example"}).headers.get("access-control-allow-origin"))
@@ -285,6 +288,26 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertTrue(snapshot["risk_status"]["breached"])
         with self.assertRaises(ValueError):
             store.preview_trade({**payload, "symbol": "OTHER:SYMBOL"})
+
+    def test_request_guard_limits_body_and_rate(self):
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        import app.main as main
+
+        client = TestClient(app)
+        main._rate_buckets.clear()
+        with patch("app.main.MAX_BODY_BYTES", 20):
+            oversized = client.post("/api/verify/manipulation", json={"text": "x" * 50})
+            self.assertEqual(oversized.status_code, 413)
+        main._rate_buckets.clear()
+        with patch("app.main.RATE_LIMIT_PER_MINUTE", 2):
+            for _ in range(2):
+                self.assertEqual(client.post("/api/verify/manipulation", json={"text": "hello"}).status_code, 200)
+            limited = client.post("/api/verify/manipulation", json={"text": "hello"})
+            self.assertEqual(limited.status_code, 429)
+            self.assertEqual(limited.headers["retry-after"], "60")
+        main._rate_buckets.clear()
+        self.assertEqual(client.get("/api/health").status_code, 200)
 
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct

@@ -2,12 +2,14 @@ import asyncio
 import json
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .agents.registry import AGENTS
 from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
@@ -48,9 +50,40 @@ async def security_headers(request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    if request.url.path.startswith("/api"):
+        response.headers.setdefault("Cache-Control", "no-store")
     if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
         response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
     return response
+
+
+MAX_BODY_BYTES = 1_000_000
+RATE_LIMIT_PER_MINUTE = 120
+MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_rate_buckets: dict[str, list[float]] = {}
+
+
+@app.middleware("http")
+async def request_guard(request, call_next):
+    """Bound request bodies and mutation rate before work reaches a handler."""
+    if request.method in MUTATING_METHODS:
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+            return JSONResponse(status_code=413, content={"detail": f"Request body exceeds the {MAX_BODY_BYTES} byte limit."})
+        client = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        bucket = [stamp for stamp in _rate_buckets.get(client, []) if now - stamp < 60]
+        if len(bucket) >= RATE_LIMIT_PER_MINUTE:
+            return JSONResponse(status_code=429, content={"detail": "Too many mutating requests. Retry in a minute."}, headers={"Retry-After": "60"})
+        bucket.append(now)
+        _rate_buckets[client] = bucket
+        if len(_rate_buckets) > 512:
+            for key in [key for key, stamps in _rate_buckets.items() if not stamps or now - stamps[-1] > 60]:
+                _rate_buckets.pop(key, None)
+    return await call_next(request)
 
 INDEX_SNAPSHOT = [
     {"name": "NIFTY 50", "symbol": "NIFTY", "value": 24682.4, "change_pct": .42, "previous_close": 24579.2, "history": [24290, 24380, 24310, 24440, 24410, 24570, 24510, 24620, 24580, 24682], "provenance": "Synthetic demo sample — not a market quote"},
