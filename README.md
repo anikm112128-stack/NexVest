@@ -7,10 +7,6 @@ NexVest is a full-stack research demonstration built around a multi-agent invest
 > [!IMPORTANT]
 > **NexVest currently runs in synthetic demonstration mode by default.** It does not provide live NSE/BSE prices, verified company filings, real news intelligence, brokerage connectivity, or investment recommendations. Dashboard values and the built-in issuer are fictional sample data. Forecast probabilities describe frequencies in a fixed synthetic sample, not the likelihood of real market outcomes. Do not use this project to make financial decisions or place real trades.
 NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a real-data-trained historical return classifier, a separate synthetic demonstration forecast, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
-
-> [!IMPORTANT]
-> **NexVest runs without live market feeds by default.** Dashboard index values and the fictional `SIM:NVST` issuer are synthetic. A separate, curated Reliance Industries FY2024–25 case is linked to a historical issuer report; it is not live data and does not include a current quote or valuation. A quantitative classifier was trained and chronologically evaluated on an attributed NSE/BSE historical sample, but the sample ends 2026-06-10 and current forecasts are blocked by a freshness gate. Its probabilities are uncalibrated and its test advantage over a baseline is modest. The synthetic demo forecast is not a forecast for Reliance or real market outcomes. Paper trades never reach a broker. Do not use this project to make financial decisions or place real trades.
-
 ---
 
 ## Contents
@@ -554,8 +550,6 @@ Contributions and improvements are welcome. A useful contribution should:
 For substantial changes, open an issue or discussion first so the proposed approach can be considered before implementation.
 
 ## License
-
-No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
 
 No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
 
