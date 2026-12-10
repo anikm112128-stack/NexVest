@@ -5,6 +5,9 @@ import type { MarketFundamentals, MarketModelOverview, MarketModelPrediction } f
 import { DemoTag } from './Widgets'
 
 export function MarketModelPanel({ symbol }: { symbol?: string }) {
+  // Only real NSE/BSE tickers can appear in the attributed sample; the
+  // fictional demo issuer (SIM:NVST) is intentionally not looked up.
+  const marketSymbol = symbol && /^[A-Za-z0-9.^=-]{1,24}$/.test(symbol) ? symbol : undefined
   const [overview, setOverview] = useState<MarketModelOverview>()
   const [prediction, setPrediction] = useState<MarketModelPrediction>()
   const [fundamentals, setFundamentals] = useState<MarketFundamentals>()
@@ -16,12 +19,14 @@ export function MarketModelPanel({ symbol }: { symbol?: string }) {
     void api.marketModel()
       .then(data => { if (live) setOverview(data) })
       .catch(err => { if (live) setError(err instanceof Error ? err.message : 'Model unavailable') })
-    if (symbol) {
-      void api.marketModelPrediction(symbol).then(data => { if (live) setPrediction(data) }).catch(() => { if (live) setPrediction(undefined) })
-      void api.marketFundamentals(symbol).then(data => { if (live) setFundamentals(data) }).catch(() => { if (live) setFundamentals(undefined) })
+    setPrediction(undefined)
+    setFundamentals(undefined)
+    if (marketSymbol) {
+      void api.marketModelPrediction(marketSymbol).then(data => { if (live) setPrediction(data) }).catch(() => { if (live) setPrediction(undefined) })
+      void api.marketFundamentals(marketSymbol).then(data => { if (live) setFundamentals(data) }).catch(() => { if (live) setFundamentals(undefined) })
     }
     return () => { live = false }
-  }, [symbol])
+  }, [marketSymbol])
 
   if (error) return <section className="panel market-model-panel">
     <div className="panel-head"><div><h2>Market training model</h2><p>Point-in-time NSE/BSE classifier</p></div><DemoTag label="UNAVAILABLE" /></div>
@@ -44,8 +49,8 @@ export function MarketModelPanel({ symbol }: { symbol?: string }) {
     </div>
     <div className="model-body">
       <div className="model-block">
-        <h4>Freshness gate {symbol && <span className="tiny-mono">{symbol}</span>}</h4>
-        {prediction ? <>
+        <h4>Freshness gate {marketSymbol && <span className="tiny-mono">{marketSymbol}</span>}</h4>
+        {symbol && !marketSymbol ? <p>The fictional demo issuer has no NSE/BSE symbol in the attributed sample, so no model prediction is claimed.</p> : prediction ? <>
           <div className="model-gate"><ShieldCheck size={14} /><b>{prediction.status.replaceAll('_', ' ')}</b></div>
           <p>{prediction.status === 'stale_data'
             ? `Latest observation ${prediction.latest_observation} is ${prediction.age_days} days old; the model withholds current predictions after ${overview.data_stale_after_days} days.`
@@ -55,7 +60,7 @@ export function MarketModelPanel({ symbol }: { symbol?: string }) {
         </> : <p>Select a case to check whether its symbol has a fresh, in-sample history.</p>}
       </div>
       <div className="model-block">
-        <h4>Fundamentals sample {symbol && <span className="tiny-mono">{symbol}</span>}</h4>
+        <h4>Fundamentals sample {marketSymbol && <span className="tiny-mono">{marketSymbol}</span>}</h4>
         {fundamentals && fundamentals.count ? <>
           <div className="model-gate"><Database size={14} /><b>{fundamentals.count} as-reported records</b></div>
           <p>{fundamentals.note}</p>
