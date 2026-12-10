@@ -71,3 +71,27 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .case-tabs button{min-height:40px;padding-inline:10px;font-size:11px}
   .source-link{min-height:40px;align-items:center}
 }
+
+.handbook-audit{margin-top:18px;padding:13px;border:1px solid #29364a;background:#111824}
+.handbook-audit-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.handbook-audit-head h4{margin:0 0 4px;color:#dce5f5;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.handbook-audit-head small,.handbook-audit>p{color:#8492a7;font:8px var(--mono)}
+.handbook-audit>p{margin:10px 0;line-height:1.6}
+.handbook-audit-status{padding:4px 7px;border:1px solid #28634f;color:#72d4ab;font:8px var(--mono);white-space:nowrap}
+.audit-review_required{border-color:#79613c;color:#e8b45c}
+.handbook-check-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.handbook-check{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:start;gap:8px;padding:9px;border:1px solid #263247;background:#151c2a}
+.handbook-check>div{display:grid;gap:4px;min-width:0}
+.handbook-check>div>b{color:#cbd5e4;font-size:9px;text-transform:capitalize}
+.handbook-check>div>small{color:#8996aa;font-size:8px;line-height:1.5}
+.handbook-check-weight{color:#718099;font:7px var(--mono);text-align:right}
+.audit-mark{width:17px;height:17px;display:grid;place-items:center;border:1px solid #24654e;color:#57d4a4}
+.audit-mark-withheld{border-color:#7c643e;color:#e8b45c}
+.audit-mark-fail{border-color:#75424a;color:#f07882}
+@media(max-width:680px){.handbook-check-list{grid-template-columns:1fr}.handbook-check{grid-template-columns:18px minmax(0,1fr)}.handbook-check-weight{grid-column:2;text-align:left}}
+.forecast-agent-note{display:grid;gap:7px;margin-top:15px;padding:11px;border:1px solid #2d3b52;background:#101722}
+.forecast-agent-note>div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.forecast-agent-note>div>small{color:#718099;font:8px var(--mono)}
+.forecast-agent-note>b{color:#d5dfef;font-size:10px}
+.forecast-agent-note>p{margin:0;color:#99a7bb;font-size:9px;line-height:1.7}
+.forecast-agent-limitation{color:#c7ab6d;font-size:8px;line-height:1.5}

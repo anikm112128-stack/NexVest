@@ -2,10 +2,10 @@
 
 **An evidence-first financial intelligence workbench for Indian equity research.**
 
-NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a synthetic forecasting workflow, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
+NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a real-data-trained historical return classifier, a separate synthetic demonstration forecast, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
 
 > [!IMPORTANT]
-> **NexVest runs without live market feeds by default.** Dashboard index values and the fictional `SIM:NVST` issuer are synthetic. A separate, curated Reliance Industries FY2024–25 case is linked to a historical issuer report; it is not live data and does not include a current quote or valuation. Forecast frequencies apply only to the paired synthetic sample and are not forecasts for Reliance or real market outcomes. Paper trades never reach a broker. Do not use this project to make financial decisions or place real trades.
+> **NexVest runs without live market feeds by default.** Dashboard index values and the fictional `SIM:NVST` issuer are synthetic. A separate, curated Reliance Industries FY2024–25 case is linked to a historical issuer report; it is not live data and does not include a current quote or valuation. A quantitative classifier was trained and chronologically evaluated on an attributed NSE/BSE historical sample, but the sample ends 2026-06-10 and current forecasts are blocked by a freshness gate. Its probabilities are uncalibrated and its test advantage over a baseline is modest. The synthetic demo forecast is not a forecast for Reliance or real market outcomes. Paper trades never reach a broker. Do not use this project to make financial decisions or place real trades.
 
 ---
 
@@ -14,6 +14,7 @@ NexVest is a full-stack research demonstration built around a multi-agent invest
 - [What NexVest does](#what-nexvest-does)
 - [Features](#features)
 - [How an investigation works](#how-an-investigation-works)
+- [Quantitative model training](#quantitative-model-training)
 - [Agent team](#agent-team)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
@@ -52,8 +53,9 @@ NexVest includes two separate research cases. **NSE:RELIANCE** is a frozen FY202
 - Agent execution records and event history.
 
 ### Forecasting and scenario analysis
-- Empirical scenario frequencies calculated from a fixed, disclosed synthetic return sample.
-- Reliance forecasts are withheld until a dated, source-valid Reliance price-return series is configured.
+- A multinomial logistic classifier trained on attributed historical NSE/BSE price data, with a chronological holdout evaluation against a class-frequency baseline.
+- Empirical demonstration scenario frequencies calculated separately from a fixed synthetic return sample.
+- Current Reliance forecasts are withheld because the available price sample is stale; fresh price data and a valid symbol history are required.
 - Three displayed outcome buckets: rise of at least 5%, within a 5% range, and fall of at least 5%.
 - Hypothetical shocks for an RBI rate hike, crude-oil spike, earnings miss, broad market drawdown, and regulatory change.
 - Before-and-after forecast records. A shock creates a new forecast rather than overwriting the earlier record.
@@ -86,7 +88,7 @@ At a high level, the current backend workflow follows this sequence:
 4. **Examine both sides.** Bull and bear agents develop opposing interpretations from the available packet.
 5. **Check the claims.** The forensic stage checks whether claims are supported by the supplied sources. In demo mode, the source packet does not contain independent primary-source filings.
 6. **Challenge the analysis.** The red team identifies assumptions, missing evidence, and weaknesses in the reasoning.
-7. **Calculate a scenario forecast.** The quantitative service computes frequencies from the fixed synthetic return sample.
+7. **Calculate or withhold a forecast.** The synthetic `SIM:NVST` case uses frequencies from its explicitly synthetic return sample. The real-data classifier is separately trained and evaluated; a real-symbol forecast is only eligible when its historical price series passes the freshness and coverage checks.
 8. **Review portfolio implications.** The portfolio stage works with the simulated portfolio and its configured constraints.
 9. **Produce the report.** The investigation is marked complete and the final report is made available to the frontend.
 
@@ -97,6 +99,20 @@ The exact orchestration logic lives in `backend/app/orchestration.py`; agent def
 ### Historical Reliance case
 
 The FY2024–25 Reliance snapshot is stored in `backend/app/data_sources/reliance_fy2025.py`. Its figures are attached to the issuer's [FY2024–25 financial performance review](https://www.ril.com/ar2024-25/financial-performance-and-review.html), with the reporting period and source URL visible in evidence details. Consolidated and standalone metrics are kept distinct. The Forensic Analyst performs a single-source consistency check; the UI states that it is not an independent second-source reconciliation. This case deliberately emits no Reliance price forecast, market shock, or paper order.
+
+### Quantitative model training
+
+NexVest includes a separately trained market forecaster. It is a multinomial logistic regression model implemented with NumPy; it is not an LLM fine-tune. The attributed [point-in-time NSE/BSE sample](https://github.com/Finance-broski/pit-data-sample) provides 359,852 daily observations across 99 tickers and dated fundamentals for 17 companies. The sample's price history ends on 2026-06-10, so the runtime freshness check currently withholds a Reliance forecast.
+
+The model predicts whether a ticker's next 20 observed-session total return falls below −5%, stays within ±5%, or exceeds +5%. Its inputs are trailing returns, realized volatility, and drawdown, all computed using data available on the forecast date. Regularization is selected on 2021–2022; a chronological 2023–2026 holdout is kept out of that selection and evaluation-model fitting. The holdout contains 13,979 sampled examples. Accuracy was 46.77% versus a 46.21% class-frequency baseline; three-class Brier score was 0.6270 versus 0.6427. This is a modest result, not evidence of a reliable trading edge. Five-session sampling reduces the sample count, but 20-session target windows still overlap; the probabilities are uncalibrated.
+
+The model artifact is `backend/app/data_sources/market_training/nse_return_model.json`. To reproduce training from the `backend` directory, run:
+
+```bash
+python -m app.train_market_model
+```
+
+The investigation orchestrator passes the model card, evaluation metrics, freshness status, and matching dated fundamentals into the specialist-agent evidence packet. The deterministic demo agents use fixed role logic; model-backed agents receive the attributed evidence as untrusted data through their structured provider prompts. This is data-grounded agent context, not fine-tuning of OpenAI/Gemini model weights. Supplemental quarterly fundamentals remain marked unverified until reconciled against original issuer filings. Source and license details are retained in `backend/app/data_sources/market_training/ATTRIBUTION.md`.
 
 ## Agent team
 
@@ -112,6 +128,8 @@ The FY2024–25 Reliance snapshot is stored in `backend/app/data_sources/relianc
 | Portfolio Manager | Reviews simulated exposure and paper-portfolio constraints. |
 
 The agent registry is in `backend/app/agents/registry.py`. The provider adapter is in `backend/app/agents/provider.py`. In demo mode, the project uses deterministic local agent functions rather than making external model calls.
+
+The PromptWaves participant handbook is used as a versioned runtime policy in `backend/app/agents/handbook_policy.py`. Its citation, adversarial review, risk, forecasting, explainability, and guardrail requirements condition model-backed agent prompts. Deterministic demo agents follow the same role constraints in their separate rule-based implementations. Each completed report runs machine-checkable gates from `backend/app/agents/handbook_audit.py`; the UI shows the results without turning rubric weights into a fabricated aggregate score. This is policy conditioning and evaluation, not model-weight training; the handbook contains no market-data training dataset. Demo mode remains deterministic and uses the explicitly labeled case packets.
 
 ## Architecture
 
@@ -164,7 +182,7 @@ The backend uses:
 - **SQLAlchemy** for database access and ORM models.
 - **SQLite** as the default local database.
 - **PostgreSQL** as an optional database.
-- **NumPy** for the synthetic forecasting calculations.
+- **NumPy** for the trained multinomial classifier and synthetic demonstration forecast.
 - **httpx** for optional model-provider and embedding API requests.
 - **pgvector** for optional vector similarity retrieval.
 
@@ -200,7 +218,9 @@ NexVest/
 │   │   │   ├── registry.py        # Agent roles and prompts
 │   │   │   ├── results.py         # Structured agent result model
 │   │   │   └── schemas.py         # Deterministic demo agent functions
-│   │   ├── data_sources/          # Data-source availability status
+│   │   ├── data_sources/          # Curated cases and attributed market sample
+│   │   ├── market_model.py        # Training, evaluation, and freshness-gated prediction
+│   │   ├── train_market_model.py  # Reproducible model training command
 │   │   ├── portfolio/             # Portfolio risk checks
 │   │   ├── research/              # Lexical and optional vector retrieval
 │   │   ├── verification/          # Claim verification rules
@@ -446,7 +466,7 @@ NexVest is a prototype and research workflow demonstration. The following limita
 - **No live market feed:** displayed index values and issuer information are synthetic examples.
 - **No verified filings or live news:** the current demo packet does not retrieve official exchange disclosures or independently validate real-world claims.
 - **No real trading:** all orders are paper transactions. There is no broker integration or order routing.
-- **No predictive guarantee:** forecast values are empirical frequencies over a fixed synthetic sample. They are not trained or validated against a real historical market dataset.
+- **No predictive guarantee:** the real-data classifier's chronological holdout improved only modestly over a class-frequency baseline; its probabilities are uncalibrated and overlapping windows are not independent. The model is stale for current-market forecasting. Synthetic scenario frequencies are separate and apply only to `SIM:NVST`.
 - **No production identity layer:** the current application does not implement a complete user authentication, authorisation, or tenant-isolation system.
 - **Single-process event state:** WebSocket subscribers and some active execution state are held in memory. A multi-worker deployment would need shared event infrastructure and additional coordination.
 - **External provider costs:** enabling OpenAI, Gemini, embeddings, or a hosted database may incur charges under the relevant provider account.
@@ -461,7 +481,7 @@ A production version would need, at minimum:
 - Persistent, shared event delivery for multiple backend workers.
 - Database migrations, backups, retention policies, and operational monitoring.
 - Rate limits, request validation, audit logs, secret management, and security review.
-- Forecast evaluation against appropriate chronological real-world datasets, including calibration and out-of-sample testing.
+- Expanding the market sample, reconciling as-reported fundamentals to original filings, and evaluating calibrated forecasts on fresh, broader chronological holdouts.
 - Legal, compliance, and financial-domain review before any real-world use.
 
 ## Development notes
@@ -501,6 +521,8 @@ No license information is currently declared in this repository. Unless and unti
 
 - The PromptWaves Participant Handbook provides requirements and an illustrative forecast sentence; it does not include a company or market dataset. Its “62% to beat the index in 4 weeks” example is not used as a forecast.
 - `backend/app/data_sources/demo_returns.csv` is NexVest's explicitly synthetic 50-session example dataset. It pairs fictional asset returns with a fictional NIFTY comparison series. It is not market history.
+- `backend/app/data_sources/market_training/` contains the attributed CC BY 4.0 point-in-time sample from Finance-broski and its derived classifier artifact. The sample is not a complete exchange universe; its coverage and known exclusions are documented in `ATTRIBUTION.md`.
+- Training data informs the quantitative classifier and each investigation's evidence packet. The separate LLM providers are prompt-conditioned with that evidence; their model weights are not fine-tuned by this project.
 - The forecasting service evaluates 20-session rolling windows and reports empirical probabilities of beating the comparison index by more than 2 percentage points, tracking within ±2 points, or trailing by more than 2 points. Hypothetical shocks affect only the fictional asset series and produce new forecast records.
 - The handbook lists yfinance, Upstox, NSE MCP, and unofficial NSE packages as possible providers. None is connected in this build. Live market, filing, and news retrieval are reported as unavailable.
 - The judging feed can add a hypothetical event, unverified claim, or poisoned document to a case and rerun its specialist review. Submitted text is untrusted and remains unverified without a primary source.

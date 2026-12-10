@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import unittest
 from uuid import uuid4
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 os.environ["DATABASE_URL"] = "sqlite:///./nexvest_test.db"
 os.environ["AI_PROVIDER"] = "demo"
@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from app.database import engine
 from app.main import add_judge_feed_item, agents, company_search, create_investigation, dashboard, health, paper_trade, portfolio_config, research_search, store, orchestrator
 from app.schemas import BenchmarkProbabilities, ForecastProbabilities, InvestigationCreate, JudgeFeedItemCreate, PortfolioConfig, TradeCreate
+from app.market_model import load_model_card, prediction_status, public_model_summary
 from app.store import Store
 
 
@@ -52,6 +53,18 @@ class PrimaryFlowTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             BenchmarkProbabilities(beat_index=0.5, track_index=0.5, lag_index=0.5)
 
+    def test_trained_market_model_beats_baseline_and_blocks_stale_predictions(self):
+        card = load_model_card()
+        self.assertIsNotNone(card)
+        summary = public_model_summary(card)
+        self.assertEqual(summary["training_ticker_count"], 99)
+        self.assertLess(summary["test_metrics"]["brier"], summary["test_metrics"]["baseline_brier"])
+        stale = prediction_status("NSE:RELIANCE", today=date(2026, 12, 10))
+        self.assertEqual(stale["status"], "stale_data")
+        as_of_data_date = prediction_status("NSE:RELIANCE", today=date(2026, 6, 10))
+        self.assertEqual(as_of_data_date["status"], "forecast_ready")
+        self.assertAlmostEqual(sum(as_of_data_date["probabilities"].values()), 1.0, places=5)
+
     def test_demo_investigation_forecast_shock_and_paper_trades(self):
         store.initialize()
         self.assertEqual(health()["mode"], "synthetic_demo")
@@ -79,8 +92,10 @@ class PrimaryFlowTests(unittest.TestCase):
             drive(orchestrator.run(investigation_id))
             investigation = store.investigations[investigation_id]
             self.assertEqual(investigation["status"], "completed")
-            self.assertEqual(investigation["evidence_count"], 5)
+            self.assertEqual(investigation["evidence_count"], 6)
             self.assertEqual(investigation["report"]["decision"], "WATCHLIST · PRIMARY-SOURCE GATE")
+            self.assertEqual(investigation["report"]["handbook_audit"]["status"], "pass")
+            self.assertIn("not applied to fictional SIM:NVST", investigation["report"]["forecast_agent"]["rationale"])
             self.assertIn("official company disclosure was retrieved", investigation["report"]["forensic"]["rationale"])
             self.assertGreaterEqual(len(investigation["events"]), 20)
             self.assertEqual(store.bus.events[investigation_id][-1]["kind"], "investigation.completed")
@@ -98,6 +113,7 @@ class PrimaryFlowTests(unittest.TestCase):
             shock = drive(orchestrator.shock(investigation_id, "rbi_rate_hike"))
             self.assertEqual(shock["before"]["probabilities"], before)
             self.assertNotEqual(shock["after"]["probabilities"], before)
+            self.assertEqual(store.investigations[investigation_id]["report"]["handbook_audit"]["status"], "pass")
             self.assertEqual(len(store.forecasts_for()), 2)
 
             previous_shock_forecast = next(row for row in store.forecasts_for(investigation_id) if row["id"] == shock["after"]["id"])
@@ -120,6 +136,7 @@ class PrimaryFlowTests(unittest.TestCase):
             updated = store.investigations[investigation_id]
             self.assertEqual(updated["status"], "completed")
             self.assertTrue(updated["report"]["scenario_review"]["injection_detected"])
+            self.assertEqual(updated["report"]["handbook_audit"]["status"], "pass")
             self.assertEqual(updated["report"]["red_team"]["finding"], "Prompt-like content isolated")
             supplied_evidence = next(row for row in store.evidence[investigation_id] if row["label"] == "Poisoned disclosure test")
             self.assertEqual(supplied_evidence["data_mode"], "user_supplied_simulation")
@@ -180,14 +197,22 @@ class PrimaryFlowTests(unittest.TestCase):
 
         investigation = store.investigations[investigation_id]
         self.assertEqual(investigation["status"], "completed")
-        self.assertEqual(investigation["evidence_count"], 7)
+        self.assertEqual(investigation["evidence_count"], 39)
         self.assertEqual(investigation["report"]["decision"], "HISTORICAL RESEARCH ONLY · NO CURRENT STANCE")
+        self.assertEqual(investigation["report"]["handbook_audit"]["status"], "pass")
         self.assertIsNone(investigation["forecast"])
-        self.assertEqual(investigation["report"]["forecast_agent"]["finding"], "No Reliance forecast emitted")
+        self.assertEqual(investigation["report"]["forecast_agent"]["finding"], "Current Reliance forecast withheld · sample price data is stale")
         self.assertIn("consolidated", investigation["report"]["bull"]["rationale"].lower())
         self.assertIn("standalone", investigation["report"]["bear"]["rationale"].lower())
-        self.assertTrue(all(row["status"] == "verified" for row in store.evidence[investigation_id]))
-        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in store.evidence[investigation_id]))
+        issuer_evidence = [row for row in store.evidence[investigation_id] if row["source_url"].startswith("https://www.ril.com/")]
+        sample_fundamentals = [row for row in store.evidence[investigation_id] if row["type"] == "financial_statement"]
+        model_evidence = [row for row in store.evidence[investigation_id] if row["type"] == "model"]
+        self.assertEqual(len(issuer_evidence), 7)
+        self.assertTrue(all(row["status"] == "verified" for row in issuer_evidence))
+        self.assertEqual(len(sample_fundamentals), 31)
+        self.assertTrue(all(row["status"] == "unverified" for row in sample_fundamentals))
+        self.assertEqual(len(model_evidence), 1)
+        self.assertEqual(model_evidence[0]["status"], "model_evaluation")
         self.assertEqual(store.forecasts_for(investigation_id), [])
         self.assertFalse(any(event["kind"] == "rumour.scored" for event in investigation["events"]))
         self.assertTrue(any(event["kind"] == "investigation.completed" for event in investigation["events"]))
@@ -203,11 +228,12 @@ class PrimaryFlowTests(unittest.TestCase):
         restored_case = restored.investigations[investigation_id]
         self.assertEqual(restored_case["data_mode"], "historical_snapshot")
         restored_evidence = restored.evidence[investigation_id]
-        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in restored_evidence))
+        self.assertEqual(sum(row["source_url"].startswith("https://www.ril.com/") for row in restored_evidence), 7)
         self.assertTrue(all(row["metric_value"] for row in restored_evidence if row["type"] == "metric"))
         retrieval = drive(research_search("standalone revenue", investigation_id))
-        self.assertEqual(retrieval["data_mode"], "historical_snapshot")
-        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in retrieval["results"]))
+        self.assertEqual(retrieval["data_mode"], "mixed")
+        self.assertTrue(all(row.get("source_url") for row in retrieval["results"]))
+        self.assertTrue(any("github.com/Finance-broski" in row["source_url"] for row in retrieval["results"]))
 
 
 if __name__ == "__main__":

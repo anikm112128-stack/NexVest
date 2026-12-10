@@ -5,14 +5,17 @@ from uuid import uuid4
 
 from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
+from .agents.handbook_audit import audit_handbook_compliance
 from .config import AGENT_STEP_DELAY_SECONDS, RELIANCE_SYMBOL, VECTOR_SEARCH_ENABLED
 from .data_sources.reliance_fy2025 import EVIDENCE as RELIANCE_EVIDENCE
 from .data_sources.reliance_fy2025 import PACKET as RELIANCE_PACKET
 from .data_sources.reliance_fy2025 import SOURCE as RELIANCE_SOURCE
 from .data_sources.reliance_fy2025 import SOURCE_DATE as RELIANCE_SOURCE_DATE
 from .data_sources.reliance_fy2025 import SOURCE_URL as RELIANCE_SOURCE_URL
+from .data_sources.market_fundamentals import evidence_for_symbol
 from .database import engine
 from .forecasting import compute_forecast
+from .market_model import load_model_card, prediction_status, public_model_summary
 from .research.embeddings import embed_texts
 from .rumour_detection import analyze_rumour_demo
 from .store import MAX_EVENT_HISTORY, now_iso
@@ -47,6 +50,30 @@ def _case_profile(item: dict) -> dict:
     return {"case_id": "synthetic_demo", "data_mode": "synthetic_demo", "packet": DEMO_PACKET, "evidence": evidence, "rumour": analyze_rumour_demo()}
 
 
+def _market_model_evidence(card: dict, summary: dict) -> dict:
+    metrics = summary["test_metrics"]
+    return {
+        "key": "market_model",
+        "label": "NSE/BSE return classifier · chronological holdout evaluation",
+        "type": "model",
+        "source": summary["source"],
+        "source_url": summary["source_url"],
+        "date": summary["dataset_last_observation"],
+        "detail": (
+            f"Model {summary['model']} uses {summary['training_sample_count']} five-session-spaced training examples "
+            f"across {summary['training_ticker_count']} tickers. The untouched test window {summary['test_issue_from']} "
+            f"to {summary['test_issue_to']} contains {metrics['samples']} overlapping 20-session outcomes. "
+            f"Accuracy was {metrics['accuracy']:.4f} vs class-frequency baseline {metrics['baseline_accuracy']:.4f}; "
+            f"three-class Brier score was {metrics['brier']:.4f} vs baseline {metrics['baseline_brier']:.4f}. "
+            f"Probabilities are not calibrated. Prices in this sample stop at {summary['dataset_last_observation']}; "
+            "this evaluation is not a current market forecast."
+        ),
+        "status": "model_evaluation",
+        "agent": "forecast",
+        "data_mode": "historical_training",
+    }
+
+
 class Orchestrator:
     def __init__(self, store):
         self.store = store
@@ -66,6 +93,19 @@ class Orchestrator:
                 del history[:-MAX_EVENT_HISTORY]
             investigation["updated_at"] = event["timestamp"]
         return event
+
+    def _handbook_audit(self, investigation_id: str, report: dict, forecast: dict | None, data_mode: str) -> dict:
+        agent_results = {
+            agent_id: self.store.agent_outputs.get(f"{investigation_id}:{agent_id}", {})
+            for agent_id in AGENT_BY_ID
+        }
+        return audit_handbook_compliance(
+            agent_results=agent_results,
+            evidence=self.store.evidence.get(investigation_id, []),
+            forecast=forecast,
+            report=report,
+            data_mode=data_mode,
+        )
 
     async def _agent(self, investigation_id: str, agent_id: str, task: str, context: dict):
         agent = AGENT_BY_ID[agent_id]
@@ -92,6 +132,12 @@ class Orchestrator:
     async def _run_locked(self, investigation_id: str):
         item = self.store.investigations[investigation_id]
         profile = _case_profile(item)
+        model_card = load_model_card()
+        market_model = public_model_summary(model_card)
+        market_status = prediction_status(item["symbol"])
+        profile["evidence"].extend(evidence_for_symbol(item["symbol"]))
+        if model_card and market_model:
+            profile["evidence"].append(_market_model_evidence(model_card, market_model))
         self.store.update_investigation(investigation_id, status="running")
         try:
             self._emit(investigation_id, "investigation.started", "Investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": profile["data_mode"], "case_id": profile["case_id"]})
@@ -113,7 +159,7 @@ class Orchestrator:
                 model, vectors = indexed
                 for record, vector in zip(self.store.evidence[investigation_id], vectors):
                     self.store.save_embedding(record["id"], vector, model)
-            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": evidence_refs}
+            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": evidence_refs, "evidence": self.store.evidence.get(investigation_id, []), "market_model": market_model, "market_prediction_status": market_status}
             research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
             bull, bear = await asyncio.gather(
                 self._agent(investigation_id, "bull", "Develop an evidence-led upside thesis", {**packet_context, "research": research}),
@@ -138,7 +184,8 @@ class Orchestrator:
             portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
             historical_case = profile["case_id"] == "reliance_fy2025"
-            report = {"summary": cio["rationale"], "decision": "HISTORICAL RESEARCH ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "quality": "Single-source historical disclosure snapshot" if historical_case else "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": (["Historical FY2024–25 company disclosure only; not live market data.", "No current price, valuation, or issuer return series was accessed.", "The Reliance metrics were checked against one issuer source; no independent second-source reconciliation was performed.", "No investment recommendation or current price forecast is produced."] if historical_case else ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from a paired synthetic asset/index sample, not real-world returns."])}
+            report = {"summary": cio["rationale"], "decision": "HISTORICAL RESEARCH ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "quality": "Single-source historical disclosure snapshot" if historical_case else "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "forecast_model": market_model, "rumour": rumour, "limitations": (["Historical FY2024–25 issuer report plus supplemental as-reported records; the supplemental dataset is not independently reconciled to original filings.", "No current price or valuation was accessed; the price sample ends 2026-06-10 and fails the 10-day freshness gate.", "The trained NSE/BSE model passed a dated holdout comparison by a modest margin; probabilities are not calibrated and overlapping windows are not independent.", "No current investment recommendation or price forecast is produced."] if historical_case else ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Scenario probabilities use only the disclosed synthetic return sample; the NSE/BSE classifier is evaluated separately and is not applied to fictional SIM:NVST.", "The real-data model uses a 99-symbol sample through 2026-06-10; its probabilities are uncalibrated and the current sample is stale."])}
+            report["handbook_audit"] = self._handbook_audit(investigation_id, report, forecast, profile["data_mode"])
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; primary-source verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
             self.store.agent_states[f"{investigation_id}:cio"] = "complete"
@@ -183,8 +230,12 @@ class Orchestrator:
             elif record["type"] == "claim": refs.setdefault("backlog", record["id"])
             elif record["type"] == "risk": refs.setdefault("concentration", record["id"])
             elif record["type"] == "rumour": refs.setdefault("rumour", record["id"])
+            elif record["type"] == "model": refs.setdefault("market_model", record["id"])
+            elif record["type"] == "financial_statement": refs.setdefault(record.get("key", "financial_statement"), record["id"])
         refs["judge_event"] = evidence["id"]
-        context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": refs, "judge_item": feed_item}
+        model_card = load_model_card()
+        market_model = public_model_summary(model_card)
+        context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": refs, "evidence": self.store.evidence.get(investigation_id, []), "market_model": market_model, "market_prediction_status": prediction_status(item["symbol"]), "judge_item": feed_item}
         try:
             await self._agent(investigation_id, "cio", "Reopen the case and set a verification-first review plan", context)
             research = await self._agent(investigation_id, "research", "Re-index the new feed item as untrusted evidence", context)
@@ -211,7 +262,8 @@ class Orchestrator:
             cio = await self._agent(investigation_id, "cio", "Resolve the update using source quality and portfolio constraints", {**context, "arguments": [bull, bear, forensic, red, portfolio], "forecast": forecast})
             history = list(previous_report.get("review_history", []))
             history.append({"reviewed_at": now_iso(), "feed_item_id": feed_item["id"], "previous_decision": previous_report.get("decision"), "previous_forecast_id": previous_forecast.get("id"), "summary": previous_report.get("summary")})
-            report = {**previous_report, "summary": cio["rationale"], "decision": "HISTORICAL REVIEW ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "forecast_method": "No issuer forecast was emitted because this historical case has no verified price-return series." if historical_case else "The selected hypothetical stress changes only the synthetic asset-return sample; claim and document text never become numeric observations.", "decision": "No trade; primary-source verification remains required."}}
+            report = {**previous_report, "summary": cio["rationale"], "decision": "HISTORICAL REVIEW ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "forecast_model": market_model, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "forecast_method": "No issuer forecast was emitted because the historical price sample fails the freshness gate." if historical_case else "The selected hypothetical stress changes only the synthetic asset-return sample; claim and document text never become numeric observations.", "decision": "No trade; primary-source verification remains required."}}
+            report["handbook_audit"] = self._handbook_audit(investigation_id, report, forecast, profile["data_mode"])
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "scenario.reviewed", "The judge item was reviewed; unsupported claims remained outside verified thesis inputs.", "cio", {"report": report, "feed_item_id": feed_item["id"]})
             self._emit(investigation_id, "investigation.completed", "The updated investigation completed with the primary-source gate intact.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
@@ -249,6 +301,7 @@ class Orchestrator:
         history = list(previous_report.get("review_history", []))
         history.append({"reviewed_at": now_iso(), "kind": "market_shock", "previous_forecast_id": before["id"], "previous_decision": previous_report.get("decision"), "summary": previous_report.get("summary")})
         updated_report = {**previous_report, "forecast": after, "review_history": history, "scenario_review": {"kind": kind, "verification": "hypothetical simulation", "forecast_method": impact["model_note"], "decision": previous_report.get("decision", "WATCHLIST · PRIMARY-SOURCE GATE")}}
+        updated_report["handbook_audit"] = self._handbook_audit(investigation_id, updated_report, after, item["data_mode"])
         self.store.update_investigation(investigation_id, report=updated_report, forecast=after)
         self._emit(investigation_id, "shock.completed", f"Hypothetical shock recalculated the {after['horizon_days']}-session scenario distribution.", "forecast", {"shock": kind, "before": before, "after": after, "impact": impact, "agent_result": result})
         return {"before": before, "after": after, "impact": impact, "data_mode": "synthetic_demo", "label": "SIMULATION ONLY"}
