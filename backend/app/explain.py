@@ -45,7 +45,19 @@ def plain_language_brief(report: dict, *, company: str, symbol: str) -> dict:
         could_go_wrong = "Price history says nothing about whether the company earns money, has debt problems, or is well run. One delayed data source can also be wrong or stale. A cheap-looking price can keep falling."
     else:
         looked_at = f"We examined a practice case for {company} ({symbol}). Every number in it is made up for the exercise: sales growth, profit margin, cash conversion, customer concentration and a repeated rumour. No real company was studied."
-        found = "The pretend company grew sales 11% but its operating margin fell 1.4 points and it turned less of its profit into cash. One customer is 38% of the business."
+        # Derive the narrative from the same metrics the case recorded so the
+        # brief can never drift from the demo packet.
+        found_parts = []
+        if metrics.get("revenue_growth_yoy_pct") is not None:
+            found_parts.append(f"grew sales {float(metrics['revenue_growth_yoy_pct']):.0f}%")
+        if metrics.get("operating_margin_change_pp") is not None:
+            margin = float(metrics["operating_margin_change_pp"])
+            found_parts.append(f"its operating margin {'fell' if margin < 0 else 'rose'} {abs(margin):.1f} points")
+        if metrics.get("cash_conversion") is not None:
+            found_parts.append(f"it converted {float(metrics['cash_conversion']):.0%} of reported profit into cash")
+        if metrics.get("top_customer_concentration_pct") is not None:
+            found_parts.append(f"one customer is {float(metrics['top_customer_concentration_pct']):.0f}% of the business")
+        found = f"The pretend company {'; '.join(found_parts)}." if found_parts else "The pretend company's figures are a practice packet; nothing here describes a real business."
         could_go_wrong = "The biggest customer could leave, margins could keep shrinking, and the rumour about a big new contract has no source we could check. Repetition of a claim is not proof."
         glossary.extend([
             {"term": "Operating margin", "meaning": "How much profit is left from sales after running the business. A falling margin means costs are eating more of each rupee."},
