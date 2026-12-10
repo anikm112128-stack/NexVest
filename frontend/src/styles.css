@@ -2634,5 +2634,25 @@ p { text-wrap: pretty; }
 .judge-feed-empty { color: var(--faint); font-size: 10px; }
 @media (max-width: 680px) { .judge-feed-form { grid-template-columns: 1fr; } }
 
+/* ==========================================================================
+   Handbook audit
+   ========================================================================== */
+
+.audit-panel { max-width: 900px; }
+.audit-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line-soft); }
+.audit-head h3 { margin: 5px 0 0; font-family: var(--serif); font-size: 20px; font-weight: 560; letter-spacing: -.02em; }
+.audit-head p { max-width: 66ch; margin-top: 5px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+.audit-list { display: grid; }
+.audit-row { display: grid; grid-template-columns: 62px minmax(0, 1fr) 180px; gap: 12px; align-items: baseline; padding: 11px 20px; border-bottom: 1px solid var(--line-soft); }
+.audit-row:last-child { border-bottom: 0; }
+.audit-row.audit-fail { background: var(--negative-tint); }
+.audit-status { padding: 2px 5px; border-radius: 3px; font: 8px var(--mono); letter-spacing: .06em; text-align: center; }
+.audit-pass .audit-status { background: var(--accent-tint); color: var(--accent); }
+.audit-fail .audit-status { background: var(--negative-tint); color: var(--negative); }
+.audit-row b { font-size: 11.5px; font-weight: 600; }
+.audit-row p { margin-top: 2px; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+.audit-category { color: var(--faint); font: 8.5px var(--mono); letter-spacing: .04em; text-align: right; text-transform: uppercase; }
+@media (max-width: 720px) { .audit-row { grid-template-columns: 62px minmax(0, 1fr); } .audit-category { grid-column: 2; text-align: left; } .audit-head { flex-direction: column; } }
+
 
 
