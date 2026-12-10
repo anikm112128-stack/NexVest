@@ -3,9 +3,23 @@ import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Foreca
 // Optional absolute backend URL (e.g. a deployed FastAPI service). Leaving it
 // empty keeps the local Vite proxy working during development.
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
+const REQUEST_TIMEOUT_MS = 20_000
 
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      // Never leave a button stuck on "busy" because the backend stopped answering.
+      signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name === 'TimeoutError') {
+      throw new Error('The backend did not respond in time. Check that it is running and try again.')
+    }
+    throw error
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.detail ?? `Service unavailable (${res.status})`)
