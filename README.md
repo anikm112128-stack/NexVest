@@ -2,6 +2,10 @@
 
 **An evidence-first financial intelligence workbench for Indian equity research.**
 
+NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a synthetic forecasting workflow, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
+
+> [!IMPORTANT]
+> **NexVest currently runs in synthetic demonstration mode by default.** It does not provide live NSE/BSE prices, verified company filings, real news intelligence, brokerage connectivity, or investment recommendations. Dashboard values and the built-in issuer are fictional sample data. Forecast probabilities describe frequencies in a fixed synthetic sample, not the likelihood of real market outcomes. Do not use this project to make financial decisions or place real trades.
 NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a real-data-trained historical return classifier, a separate synthetic demonstration forecast, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
 
 > [!IMPORTANT]
@@ -33,12 +37,15 @@ NexVest is a full-stack research demonstration built around a multi-agent invest
 
 NexVest is designed to make a research process easier to inspect. Instead of returning one unexplained AI-generated answer, it separates an investigation into specialist tasks and exposes the evidence, agent outputs, and execution events behind the resulting report.
 
+The current demo centres on the fictional company **NexVest Demo Industries**, identified by the simulated symbol `SIM:NVST`. The demo packet contains a small set of synthetic financial and business claims. The system deliberately labels those claims as unverified and keeps the lack of primary-source data visible.
 NexVest includes two separate research cases. **NSE:RELIANCE** is a frozen FY2024–25 disclosure snapshot with direct issuer-source links and consolidated/standalone scope labels. **SIM:NVST** is a fictional case used to demonstrate the complete forecast, shock, rumour, and paper-portfolio workflow. The app does not treat the fictional returns as Reliance market history.
 
 ## Features
 
 ### Research workspace
 - Dashboard for investigation activity, agent status, portfolio information, and system health.
+- Company and investigation views backed by the FastAPI API.
+- Evidence records with labels, types, provenance, dates, details, and verification status.
 - Search supports the curated `NSE:RELIANCE` historical case and fictional `SIM:NVST` scenario; other issuers are explicitly unavailable without a live provider.
 - Evidence records include labels, reporting scope, provenance, dates, source links, details, and verification status.
 - Evidence graph and agent-network visualisations.
@@ -53,6 +60,7 @@ NexVest includes two separate research cases. **NSE:RELIANCE** is a frozen FY202
 - Agent execution records and event history.
 
 ### Forecasting and scenario analysis
+- Empirical scenario frequencies calculated from a fixed, disclosed synthetic return sample.
 - A multinomial logistic classifier trained on attributed historical NSE/BSE price data, with a chronological holdout evaluation against a class-frequency baseline.
 - Empirical demonstration scenario frequencies calculated separately from a fixed synthetic return sample.
 - Current Reliance forecasts are withheld because the available price sample is stale; fresh price data and a valid symbol history are required.
@@ -88,6 +96,7 @@ At a high level, the current backend workflow follows this sequence:
 4. **Examine both sides.** Bull and bear agents develop opposing interpretations from the available packet.
 5. **Check the claims.** The forensic stage checks whether claims are supported by the supplied sources. In demo mode, the source packet does not contain independent primary-source filings.
 6. **Challenge the analysis.** The red team identifies assumptions, missing evidence, and weaknesses in the reasoning.
+7. **Calculate a scenario forecast.** The quantitative service computes frequencies from the fixed synthetic return sample.
 7. **Calculate or withhold a forecast.** The synthetic `SIM:NVST` case uses frequencies from its explicitly synthetic return sample. The real-data classifier is separately trained and evaluated; a real-symbol forecast is only eligible when its historical price series passes the freshness and coverage checks.
 8. **Review portfolio implications.** The portfolio stage works with the simulated portfolio and its configured constraints.
 9. **Produce the report.** The investigation is marked complete and the final report is made available to the frontend.
@@ -182,6 +191,7 @@ The backend uses:
 - **SQLAlchemy** for database access and ORM models.
 - **SQLite** as the default local database.
 - **PostgreSQL** as an optional database.
+- **NumPy** for the synthetic forecasting calculations.
 - **NumPy** for the trained multinomial classifier and synthetic demonstration forecast.
 - **httpx** for optional model-provider and embedding API requests.
 - **pgvector** for optional vector similarity retrieval.
@@ -218,6 +228,7 @@ NexVest/
 │   │   │   ├── registry.py        # Agent roles and prompts
 │   │   │   ├── results.py         # Structured agent result model
 │   │   │   └── schemas.py         # Deterministic demo agent functions
+│   │   ├── data_sources/          # Data-source availability status
 │   │   ├── data_sources/          # Curated cases and attributed market sample
 │   │   ├── market_model.py        # Training, evaluation, and freshness-gated prediction
 │   │   ├── train_market_model.py  # Reproducible model training command
@@ -457,6 +468,33 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
+```
+
+A successful response reports the service status and explicitly identifies the current synthetic demo mode and the availability of live market data.
+
+## Testing
+
+Run the backend test suite from the `backend` directory with the virtual environment active:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The tests cover:
+- The end-to-end deterministic demo investigation flow.
+- Agent execution and emitted investigation events.
+- Forecast probability validity and rounding.
+- Supported hypothetical shock behaviour.
+- Event history retention limits and subscriber cleanup.
+- Paper-trade and portfolio risk constraints.
+
+Run the frontend production type-check and build from the `frontend` directory:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+```
+
 GitHub Actions runs the backend tests and frontend build for pushes to `main`, pushes to `codex/**` branches, and pull requests targeting `main`. Check the Actions tab for the latest run result.
 
 ## Data, security, and limitations
@@ -466,6 +504,7 @@ NexVest is a prototype and research workflow demonstration. The following limita
 - **No live market feed:** displayed index values and issuer information are synthetic examples.
 - **No verified filings or live news:** the current demo packet does not retrieve official exchange disclosures or independently validate real-world claims.
 - **No real trading:** all orders are paper transactions. There is no broker integration or order routing.
+- **No predictive guarantee:** forecast values are empirical frequencies over a fixed synthetic sample. They are not trained or validated against a real historical market dataset.
 - **No predictive guarantee:** the real-data classifier's chronological holdout improved only modestly over a class-frequency baseline; its probabilities are uncalibrated and overlapping windows are not independent. The model is stale for current-market forecasting. Synthetic scenario frequencies are separate and apply only to `SIM:NVST`.
 - **No production identity layer:** the current application does not implement a complete user authentication, authorisation, or tenant-isolation system.
 - **Single-process event state:** WebSocket subscribers and some active execution state are held in memory. A multi-worker deployment would need shared event infrastructure and additional coordination.
@@ -481,6 +520,7 @@ A production version would need, at minimum:
 - Persistent, shared event delivery for multiple backend workers.
 - Database migrations, backups, retention policies, and operational monitoring.
 - Rate limits, request validation, audit logs, secret management, and security review.
+- Forecast evaluation against appropriate chronological real-world datasets, including calibration and out-of-sample testing.
 - Expanding the market sample, reconciling as-reported fundamentals to original filings, and evaluating calibrated forecasts on fresh, broader chronological holdouts.
 - Legal, compliance, and financial-domain review before any real-world use.
 
@@ -514,6 +554,8 @@ Contributions and improvements are welcome. A useful contribution should:
 For substantial changes, open an issue or discussion first so the proposed approach can be considered before implementation.
 
 ## License
+
+No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
 
 No license information is currently declared in this repository. Unless and until a license is added, do not assume that the source code is available for unrestricted reuse, redistribution, or commercial use.
 
