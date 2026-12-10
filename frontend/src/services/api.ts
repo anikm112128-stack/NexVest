@@ -2,7 +2,7 @@ import type { Activity, Agent, Dashboard, Evidence, Forecast, Investigation, Jud
 
 // VITE_API_URL is set in Vercel to the public FastAPI service URL.
 // Leaving it empty keeps the local Vite proxy working during development.
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
+const API_BASE_URL = ((import.meta as ImportMeta & { readonly env: { readonly VITE_API_URL?: string } }).env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
 
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
