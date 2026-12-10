@@ -2479,3 +2479,29 @@ svg { flex: 0 0 auto; }
 .manipulation-result q { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-style: italic; }
 .manipulation-result small { display: block; margin-top: 9px; color: var(--faint); font-size: 9.5px; }
 
+/* ==========================================================================
+   Claims ledger
+   ========================================================================== */
+
+.claims-panel { margin-top: 12px; }
+.coverage-chip { padding: 3px 8px; border: 1px solid var(--warning-line); border-radius: 999px; background: var(--warning-tint); color: var(--warning); font: 9px var(--mono); letter-spacing: .04em; }
+.coverage-chip.coverage-full { border-color: var(--accent-line); background: var(--accent-tint); color: var(--accent); }
+.claims-summary { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+.claims-summary > div { display: grid; }
+.claims-summary b { font: 16px var(--mono); font-weight: 500; }
+.claims-summary span { color: var(--muted); font-size: 9.5px; }
+.claims-summary p { flex: 1 1 320px; color: var(--faint); font-size: 10px; line-height: 1.6; }
+.claims-list { display: grid; }
+.claim-row { padding: 11px 16px; border-bottom: 1px solid var(--line-soft); }
+.claim-row:last-child { border-bottom: 0; }
+.claim-row.claim-uncited { background: var(--negative-tint); }
+.claim-head { display: flex; align-items: baseline; gap: 8px; }
+.claim-agent { flex: 0 0 auto; padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--muted); font: 8px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.claim-head b { flex: 1; font-size: 11.5px; font-weight: 600; }
+.claim-state { flex: 0 0 auto; font: 8px var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.claim-state.cited { color: var(--positive); }
+.claim-state.uncited { color: var(--negative); }
+.claim-sources { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.claim-sources span { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-soft); color: var(--muted); font-size: 9px; }
+.claim-dangling { display: block; margin-top: 5px; color: var(--negative); font-size: 9.5px; }
+

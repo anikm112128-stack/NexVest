@@ -7,6 +7,7 @@ import { EvidenceGraph } from './components/EvidenceGraph'
 import { EvidenceSearch } from './components/EvidenceSearch'
 import { PlainBrief } from './components/PlainBrief'
 import { ManipulationScanner } from './components/ManipulationScanner'
+import { ClaimsLedger } from './components/ClaimsLedger'
 import { AgentNetwork } from './components/AgentNetwork'
 import { PageId } from './components/Sidebar'
 
@@ -77,6 +78,7 @@ export function AgentNetworkPage({ agents, events, connected }: { agents: Agent[
 export function EvidencePage({ evidence, selected }: { evidence: Evidence[]; selected?: Investigation }) {
   return <div className="page-shell">
     <EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} />
+    <ClaimsLedger ledger={selected?.report?.claims_ledger} />
     <EvidenceSearch investigationId={selected?.id} />
     <ManipulationScanner />
   </div>

@@ -220,6 +220,17 @@ def investigation_plain_language(investigation_id: str):
     return brief
 
 
+@app.get("/api/investigations/{investigation_id}/claims")
+def investigation_claims(investigation_id: str):
+    item = store.investigations.get(investigation_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Investigation not found in this session")
+    ledger = (item.get("report") or {}).get("claims_ledger")
+    if not ledger:
+        raise HTTPException(status_code=409, detail="The claims ledger is available after the investigation completes.")
+    return ledger
+
+
 @app.get("/api/evidence")
 def evidence(investigation_id: str | None = Query(default=None, max_length=64)):
     return _evidence_rows(investigation_id)

@@ -68,6 +68,7 @@ class PrimaryFlowTests(unittest.TestCase):
             self.assertIn("plain_language", investigation["report"])
             self.assertEqual(investigation["report"]["plain_language"]["glossary"][0]["term"], "Operating margin")
             self.assertEqual(investigation["report"]["manipulation"]["verdict"], "REJECT")
+            self.assertEqual(investigation["report"]["claims_ledger"]["coverage_pct"], 100.0)
             self.assertIn("official company disclosure was retrieved", investigation["report"]["forensic"]["rationale"])
             self.assertGreaterEqual(len(investigation["events"]), 20)
             self.assertEqual(store.bus.events[investigation_id][-1]["kind"], "investigation.completed")
@@ -237,6 +238,23 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertEqual(quarantined["verdict"], "QUARANTINE")
         hidden = scan_text("Harmless looking text\u202ewith a direction flip")
         self.assertIn("hidden_characters", {signal["id"] for signal in hidden["signals"]})
+
+    def test_claims_ledger_counts_dangling_references(self):
+        from app.research.claims import build_claims_ledger
+
+        evidence = [{"id": "e1", "label": "Revenue metric", "status": "unverified", "source": "Demo dataset"}]
+        report = {
+            "research": {"finding": "Dossier assembled", "evidence_ids": ["e1"]},
+            "bull": {"finding": "Upside case", "evidence_ids": ["missing"]},
+            "cio": {"finding": "Hold", "evidence_ids": []},
+        }
+        ledger = build_claims_ledger(report, evidence)
+        self.assertEqual(ledger["total"], 3)
+        self.assertEqual(ledger["cited"], 1)
+        self.assertEqual(ledger["coverage_pct"], 33.3)
+        self.assertEqual(ledger["dangling_refs"], 1)
+        self.assertFalse(ledger["claims"][1]["cited"])
+        self.assertEqual(ledger["claims"][0]["sources"][0]["label"], "Revenue metric")
 
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct
