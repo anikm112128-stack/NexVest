@@ -1,71 +1,64 @@
 <p align="center">
-  <img src="frontend/src/assets/nexvest-logo.png" alt="NexVest logo" width="118">
+  <img src="frontend/src/assets/nexvest-logo.png" alt="NexVest logo" width="104">
 </p>
 
 <h1 align="center">NexVest</h1>
 
 <p align="center">
-  <strong>An evidence-first financial intelligence workbench for Indian equity research.</strong><br>
-  Every claim is a suspect. Every prediction is on trial.
+  <strong>Every claim is a suspect.<br>Every prediction is on trial.</strong>
 </p>
 
 <p align="center">
-  <a href="https://nex-vest-psi.vercel.app/">Open the live preview</a>
+  Evidence-first, multi-agent financial research for Indian equities.
+</p>
+
+<p align="center">
+  <a href="https://nex-vest-psi.vercel.app/"><img alt="Open live preview" src="https://img.shields.io/badge/Live%20preview-Open-5B8CFF?style=for-the-badge"></a>
+  <a href="https://youtu.be/F39tzMFaup0"><img alt="Watch detailed walkthrough" src="https://img.shields.io/badge/YouTube-Walkthrough-E62117?style=for-the-badge"></a>
+  <a href="https://github.com/anikm112128-stack/NexVest"><img alt="View source on GitHub" src="https://img.shields.io/badge/Source-GitHub-161B22?style=for-the-badge"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-21C98B?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <img alt="React 18" src="https://img.shields.io/badge/React-18-20232A?style=flat-square">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Frontend-3178C6?style=flat-square">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/Python-Backend-3776AB?style=flat-square">
+  <img alt="Data modes" src="https://img.shields.io/badge/Data-Synthetic%20%2B%20historical%20snapshot-C99B45?style=flat-square">
+  <img alt="Trading mode" src="https://img.shields.io/badge/Trading-Paper%20only-5865A8?style=flat-square">
 </p>
 
 > [!IMPORTANT]
-> NexVest is a research workflow demonstration, not a live trading or investment product. The dashboard indices, fictional issuer, demo rumours, and demo return series are synthetic. The Reliance case is a dated FY2024–25 disclosure snapshot, not current market coverage. Live quotes, live exchange filings, and live news are unavailable. No broker is connected and no real trade can be placed. Forecasts are experimental and are not investment advice.
+> **Research prototype, not a live market or trading product.** Command Centre indices and the SIM:NVST case use synthetic data. NSE:RELIANCE is a dated FY2024–25 disclosure snapshot. Live quotes, exchange filings, and news are unavailable; trades are simulated only. NexVest does not provide investment advice.
 
-## The problem
+## Overview
 
-Financial research often pulls together company disclosures, claims, market data, forecasts, and risk checks from separate places. That makes it difficult to see which conclusions are supported by evidence, which are still uncertain, and how an analysis reached its final view.
+NexVest is a financial research workbench that makes an investigation easier to inspect. Eight specialist agent roles examine a shared evidence packet, challenge one another's reasoning, and record structured findings with evidence references and limitations.
 
-## About NexVest
+The current build combines company investigations, an agent network, an evidence graph, demonstration rumour analysis, forecast records, hypothetical market scenarios, and a paper portfolio. The default mode uses deterministic demo agents and runs without model-provider credentials. OpenAI and Gemini can optionally be configured on the backend; configuring an LLM does not add live financial data.
 
-**NexVest** is an evidence-first financial intelligence workbench for Indian equity research. It turns a company research request into an inspectable workflow: eight specialist agent roles examine a shared evidence packet, challenge one another's reasoning, and record structured findings.
+## Research premise
 
-The interface brings the research process into one place, including investigations, agent activity, evidence relationships, forecast records, market-intelligence scenarios, and a simulated paper portfolio.
+Indian equity research spans company disclosures, financial claims, market narratives, forecasts, and portfolio risk. NexVest brings these steps into one workflow and keeps source provenance, verification status, data mode, and uncertainty visible alongside agent interpretations.
 
-<p align="center">
-  <a href="https://nex-vest-psi.vercel.app/"><strong>Open live preview</strong></a>
-  &nbsp;·&nbsp;
-  <a href="#screenshots">View screenshots</a>
-  &nbsp;·&nbsp;
-  <a href="LICENSE">MIT License</a>
-</p>
+## Current capabilities
 
-<p align="center">
-  <img alt="React" src="https://img.shields.io/badge/React-18-20232A?logo=react">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Frontend-3178C6?logo=typescript&logoColor=white">
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white">
-  <img alt="Python" src="https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/License-MIT-green.svg">
-  <img alt="Mode" src="https://img.shields.io/badge/Mode-Research%20demo-orange">
-</p>
+- **Eight specialist roles** coordinated by a Chief Intelligence Officer.
+- **Investigation workflow** with Bull and Bear analysis, forensic checks, Red Team review, and backend activity events.
+- **Evidence records and graph** that connect claims, sources, verification, and conclusions.
+- **Forecasting** with a point-in-time historical classifier and a separate synthetic demonstration series.
+- **Rumour review** that treats repetition as a reason to investigate, not proof of coordination.
+- **Market scenarios** for hypothetical shocks and unverified claims.
+- **Paper portfolio** with simulated holdings and risk controls; no brokerage integration.
+- **REST API and WebSockets** for application data and investigation event updates.
 
-> [!IMPORTANT]
-> NexVest is a research workflow demonstration, not a live trading or investment product. The dashboard indices, fictional issuer, demo rumours, and demo return series are synthetic. The Reliance case is a dated FY2024–25 disclosure snapshot, not current market coverage. Live quotes, live exchange filings, and live news are unavailable. No broker is connected and no real trade can be placed. Forecasts are experimental and are not investment advice.
+## Contents
 
-### What the project currently includes
-
-- **Multi-agent research workflow:** eight specialist roles coordinated by a Chief Intelligence Officer.
-- **Evidence review:** source-linked records, provenance, timestamps, and verification labels.
-- **Investigation workspace:** start and inspect research cases and follow backend activity events.
-- **Agent network and evidence graph:** inspect agent roles and the relationships between claims, sources, and conclusions.
-- **Rumour analysis demonstration:** review repetition patterns and corroboration gaps without treating repetition as proof.
-- **Forecasting workspace:** inspect stored forecasts and the disclosed quantitative method, with eligibility and freshness checks.
-- **Market-intelligence scenarios:** test hypothetical claims and shocks using clearly labelled demonstration data.
-- **Paper portfolio:** inspect simulated holdings and risk controls without connecting to a broker.
-
-The default setup uses deterministic demonstration agents and clearly labelled data, so it does not require model-provider credentials. OpenAI or Gemini can optionally be configured on the backend for structured agent outputs. Configuring an LLM provider does not add live market or disclosure data.
-
-### Table of contents
-
-- [The problem](#the-problem)
-- [About NexVest](#about-nexvest)
-- [What the project currently includes](#what-the-project-currently-includes)
+- [Overview](#overview)
+- [Research premise](#research-premise)
+- [Current capabilities](#current-capabilities)
 - [Product tour](#product-tour)
-- [Screenshots](#screenshots)
+- [Detailed walkthrough](#detailed-walkthrough)
 - [Supported research cases and data labels](#supported-research-cases-and-data-labels)
 - [How an investigation runs](#how-an-investigation-runs)
 - [The agent team](#the-agent-team)
@@ -99,31 +92,19 @@ The application is organised around the following workspaces:
 | **Paper Portfolio** | Inspect simulated holdings, cash, exposure controls, and research-linked paper transactions. |
 | **Settings** | Review the configured demonstration and provider settings exposed by the application. |
 
-### Screenshots
+### Detailed walkthrough
 
-The following screenshots show the main NexVest workspaces. They are stored in `docs/screenshots/` so they render directly on GitHub.
+<p align="center">
+  <a href="https://youtu.be/F39tzMFaup0">
+    <img src="https://img.youtube.com/vi/F39tzMFaup0/hqdefault.jpg" alt="Watch the NexVest detailed walkthrough on YouTube" width="720">
+  </a>
+</p>
 
-| Command Centre | Investigations |
-|---|---|
-| ![NexVest Command Centre](docs/screenshots/command-centre.webp) | ![NexVest Investigations](docs/screenshots/investigations.webp) |
+<p align="center">
+  <a href="https://youtu.be/F39tzMFaup0"><strong>Watch the detailed walkthrough on YouTube</strong></a>
+</p>
 
-| Agent Network | Agent Activity |
-|---|---|
-| ![NexVest Agent Network](docs/screenshots/agent-network.webp) | ![NexVest Agent Activity](docs/screenshots/agent-activity.webp) |
-
-| Evidence Graph | Prediction Court |
-|---|---|
-| ![NexVest Evidence Graph](docs/screenshots/evidence-graph.webp) | ![NexVest Prediction Court](docs/screenshots/prediction-court.webp) |
-
-| Rumour DNA | Market Intelligence |
-|---|---|
-| ![NexVest Rumour DNA](docs/screenshots/rumour-dna.webp) | ![NexVest Market Intelligence](docs/screenshots/market-intelligence.webp) |
-
-**Paper Portfolio**
-
-![NexVest Paper Portfolio](docs/screenshots/paper-portfolio.webp)
-
-[Open the live preview](https://nex-vest-psi.vercel.app/). All displayed market values and demo scenarios are synthetic unless a section explicitly identifies a historical source snapshot.
+The walkthrough is provided by the project team. The live preview is available at [nex-vest-psi.vercel.app](https://nex-vest-psi.vercel.app/). Dashboard market figures and demonstration scenarios remain labelled according to their data source.
 
 ## Supported research cases and data labels
 
