@@ -1,7 +1,11 @@
 import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, JudgeFeedInput, JudgeFeedItem, JudgeFeedResult, ManipulationScanResult, Portfolio, RumourData, ShockResult } from '../types'
 
+// Optional absolute backend URL (e.g. a deployed FastAPI service). Leaving it
+// empty keeps the local Vite proxy working during development.
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
+
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(body?.detail ?? `Service unavailable (${res.status})`)
@@ -32,4 +36,12 @@ export const api = {
   addFeedItem: (payload: JudgeFeedInput) => json<JudgeFeedResult>('/api/feed/items', { method: 'POST', body: JSON.stringify(payload) }),
 }
 
-export const wsUrl = (id: string) => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/investigations/${id}`
+export const wsUrl = (id: string) => {
+  const encoded = encodeURIComponent(id)
+  if (API_BASE_URL) {
+    const backend = new URL(API_BASE_URL)
+    backend.protocol = backend.protocol === 'https:' ? 'wss:' : 'ws:'
+    return `${backend.origin}/ws/investigations/${encoded}`
+  }
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/investigations/${encoded}`
+}
