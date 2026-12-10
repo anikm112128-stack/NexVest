@@ -13,7 +13,9 @@ SEVERITY_LABELS = {1: "mild", 2: "standard", 3: "severe"}
 
 
 def probability_delta(before: dict, after: dict) -> dict:
-    return {key: round(after.get(key, 0) - before.get(key, 0), 4) for key in before}
+    """Signed change per bucket, keeping buckets that exist on either side."""
+    keys = list(before) + [key for key in after if key not in before]
+    return {key: round(after.get(key, 0) - before.get(key, 0), 4) for key in keys}
 
 
 def describe_shock(*, shock: str, shock_name: str, severity: int, before: dict, after: dict, returns: list[float] | None, invested: float, market: dict | None = None) -> dict:
