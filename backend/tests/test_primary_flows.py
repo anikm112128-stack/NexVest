@@ -80,7 +80,7 @@ class PrimaryFlowTests(unittest.TestCase):
             self.assertTrue(any(event["kind"] == "investigation.completed" for event in stream))
 
             forecast = investigation["forecast"]
-            self.assertEqual(sum(forecast["probabilities"].values()), 1)
+            self.assertAlmostEqual(sum(forecast["probabilities"].values()), 1, places=6)
             self.assertEqual(forecast["data_mode"], "synthetic_demo")
             self.assertGreater(forecast["probabilities"]["down_5"], 0)
             before = forecast["probabilities"].copy()
@@ -167,7 +167,7 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertEqual(item["report"]["decision"], "WATCHLIST · PRICE-ONLY EVIDENCE")
         self.assertEqual(len(store.evidence[body["id"]]), 5)
         self.assertGreater(item["forecast"]["sample_size"], 12)
-        self.assertEqual(sum(item["forecast"]["probabilities"].values()), 1)
+        self.assertAlmostEqual(sum(item["forecast"]["probabilities"].values()), 1, places=6)
         self.assertIn("price-derived", item["report"]["limitations"][1])
 
     def test_security_headers_input_limits_and_websocket_origin(self):
@@ -212,6 +212,13 @@ class PrimaryFlowTests(unittest.TestCase):
         severe, _, _ = scenario_probabilities("market_drawdown", shock_scale=1.75)
         self.assertGreaterEqual(severe["down_5"], mild["down_5"])
         self.assertAlmostEqual(sum(severe.values()), 1.0)
+        import random as random_module
+        for _ in range(25):
+            sample = [random_module.uniform(-.12, .12) for _ in range(80)]
+            for shock in (None, "market_drawdown", "earnings_miss"):
+                probs, _, _ = scenario_probabilities(shock, sample, shock_scale=1.75)
+                self.assertAlmostEqual(sum(probs.values()), 1.0, places=8)
+                self.assertTrue(all(value >= 0 for value in probs.values()))
 
     def test_plain_language_brief_is_jargon_checked(self):
         from app.explain import plain_language_brief

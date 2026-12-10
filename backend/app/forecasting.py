@@ -38,10 +38,19 @@ def scenario_probabilities(shock: str | None = None, returns: list[float] | None
         # Explicit scenario stress applied to the sample; never represented as a price prediction.
         sample = sample + SHOCK_SHIFTS.get(shock, 0) * shock_scale
     windows = np.prod(np.lib.stride_tricks.sliding_window_view(1 + sample, HORIZON), axis=1) - 1
-    up = round(int(np.sum(windows >= MOVE_THRESHOLD)) / len(windows), 4)
-    down = round(int(np.sum(windows <= -MOVE_THRESHOLD)) / len(windows), 4)
-    # The middle bucket is the complement so the three scenarios always sum to exactly 1.
-    probabilities = {"up_5": up, "range_5": round(1 - up - down, 4), "down_5": down}
+    counts = {
+        "up_5": int(np.sum(windows >= MOVE_THRESHOLD)),
+        "range_5": int(np.sum(np.abs(windows) < MOVE_THRESHOLD)),
+        "down_5": int(np.sum(windows <= -MOVE_THRESHOLD)),
+    }
+    total = max(1, len(windows))
+    probabilities = {key: round(count / total, 4) for key, count in counts.items()}
+    # Assign the rounding residue to the largest bucket so the displayed
+    # distribution is exactly 100% without distorting the smaller categories.
+    largest = max(counts, key=counts.get)
+    probabilities[largest] = round(1.0 - sum(value for key, value in probabilities.items() if key != largest), 4)
+    if not np.isclose(sum(probabilities.values()), 1.0, atol=1e-8) or any(value < 0 for value in probabilities.values()):
+        raise ArithmeticError("Forecast probabilities must be non-negative and sum to one.")
     return probabilities, len(windows), label
 
 
