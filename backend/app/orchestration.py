@@ -6,7 +6,7 @@ from uuid import uuid4
 from .agents.handbook_audit import audit_handbook_compliance
 from .agents.provider import execute_agent
 from .agents.registry import AGENT_BY_ID
-from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import AGENT_STEP_DELAY_SECONDS, DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
 from .explain import plain_language_brief
 from .forecasting import SYNTHETIC_RETURNS, compute_forecast, daily_returns
@@ -21,8 +21,8 @@ from .verification.manipulation import scan_text
 log = logging.getLogger("nexvest.orchestration")
 
 # Small pause between agent stages so the event stream reads like a real
-# orchestration. Tests set this to zero.
-STEP_DELAY_SECONDS = .28
+# orchestration. Configurable via AGENT_STEP_DELAY_SECONDS; tests set it to zero.
+STEP_DELAY_SECONDS = AGENT_STEP_DELAY_SECONDS
 
 DEMO_PACKET = {
     "symbol": DEMO_SYMBOL, "company": DEMO_COMPANY, "sector": DEMO_SECTOR,
