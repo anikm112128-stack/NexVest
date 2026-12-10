@@ -2679,3 +2679,10 @@ p { text-wrap: pretty; }
 .model-source { color: var(--faint) !important; }
 .model-empty { padding: 18px 16px; color: var(--muted); font-size: 11px; }
 @media (max-width: 900px) { .model-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .model-body { grid-template-columns: 1fr; } .model-block { border-right: 0; border-bottom: 1px solid var(--line-soft); } }
+
+/* Top-level error boundary: keep a crash readable instead of a blank page. */
+.app-error { max-width: 560px; margin: 12vh auto; padding: 28px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text); }
+.app-error h1 { margin-bottom: 10px; font-family: var(--serif); font-size: 22px; font-weight: 560; }
+.app-error p { margin-bottom: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.app-error pre { margin-bottom: 16px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-soft); color: var(--text-soft); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-error button { padding: 8px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; cursor: pointer; }
