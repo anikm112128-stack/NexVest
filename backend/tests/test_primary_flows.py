@@ -315,6 +315,16 @@ class PrimaryFlowTests(unittest.TestCase):
         main._rate_buckets.clear()
         self.assertEqual(client.get("/api/health").status_code, 200)
 
+    def test_event_bus_bounds_replay_buffer(self):
+        from app.store import EventBus
+
+        bus = EventBus()
+        for index in range(EventBus.MAX_REPLAY_EVENTS + 25):
+            bus.publish("case", {"index": index})
+        self.assertEqual(len(bus.events["case"]), EventBus.MAX_REPLAY_EVENTS)
+        self.assertEqual(bus.events["case"][0]["index"], 25)
+        self.assertEqual(bus.events["case"][-1]["index"], EventBus.MAX_REPLAY_EVENTS + 24)
+
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct
 

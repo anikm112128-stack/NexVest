@@ -49,12 +49,19 @@ def now_iso():
 
 
 class EventBus:
+    MAX_REPLAY_EVENTS = 500
+
     def __init__(self):
         self.events: dict[str, list[dict]] = {}
         self.subscribers: dict[str, set[asyncio.Queue]] = {}
 
     def publish(self, investigation_id: str, event: dict):
-        self.events.setdefault(investigation_id, []).append(event)
+        replay = self.events.setdefault(investigation_id, [])
+        replay.append(event)
+        # Replay is for reconnecting clients; keep the newest window so a long
+        # session cannot grow memory without bound.
+        if len(replay) > self.MAX_REPLAY_EVENTS:
+            del replay[: len(replay) - self.MAX_REPLAY_EVENTS]
         for queue in tuple(self.subscribers.get(investigation_id, set())):
             try:
                 queue.put_nowait(event)

@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Activity, ArrowDownRight, ArrowUpRight, BadgeCheck, BookOpenText, CalendarClock, Check, ChevronRight, CircleAlert, Clock3, Database, Download, FileQuestion, FileSearch, FileWarning, Filter, Info, Landmark, LockKeyhole, Radio, Scale, ShieldAlert, Sparkles, TrendingDown, TrendingUp, WalletCards } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Activity as ActivityItem, Agent, AgentOutput, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, } from './types'
 import { Change, DemoTag, inr, number, Sparkline } from './components/Widgets'
-import { EvidenceGraph } from './components/EvidenceGraph'
 import { EvidenceSearch } from './components/EvidenceSearch'
 import { PlainBrief } from './components/PlainBrief'
 import { ManipulationScanner } from './components/ManipulationScanner'
 import { ClaimsLedger } from './components/ClaimsLedger'
-import { AgentNetwork } from './components/AgentNetwork'
 import { PageId } from './components/Sidebar'
+
+// The graph libraries are heavy; keep them out of the initial bundle until a
+// graph page is actually opened.
+const EvidenceGraph = lazy(() => import('./components/EvidenceGraph').then(module => ({ default: module.EvidenceGraph })))
+const AgentNetwork = lazy(() => import('./components/AgentNetwork').then(module => ({ default: module.AgentNetwork })))
+const GraphFallback = () => <div className="panel graph-skeleton" aria-busy="true"><div className="skeleton" style={{ height: 320 }} /></div>
 
 const time = (value?: string) => value ? new Date(value).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : '—'
 const shortStatus = (status: string) => status.replaceAll('_', ' ').toUpperCase()
@@ -73,11 +77,11 @@ export function InvestigationsPage({ investigations, selected, evidence, connect
 
 function DebateCard({ title, tone, result }: { title: string; tone: string; result?: AgentOutput }) { return <article className={`debate-card debate-${tone}`}><div className="debate-card-head"><div className="debate-avatar">{tone === 'positive' ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}</div><div><span>{tone === 'positive' ? 'UPSIDE THESIS' : 'DOWNSIDE THESIS'}</span><h3>{title}</h3></div><span className="confidence-chip">{result ? (result.confidence == null ? 'NO CONFIDENCE RECORDED' : `${Math.round(result.confidence * 100)}% model confidence`) : 'PENDING'}</span></div>{result ? <><h4>{result.finding}</h4><p>{result.rationale}</p><div className="debate-citation"><BookOpenText size={13} /><span>Evidence refs: {(result.evidence_ids ?? []).length} · demo-only</span></div><div className="debate-limit">{result.limitations?.[0]}</div></> : <EmptyInline text="No agent output recorded yet." />}</article> }
 
-export function AgentNetworkPage({ agents, events, connected }: { agents: Agent[]; events: ActivityItem[]; connected: boolean }) { return <AgentNetwork agents={agents} events={events} connected={connected} /> }
+export function AgentNetworkPage({ agents, events, connected }: { agents: Agent[]; events: ActivityItem[]; connected: boolean }) { return <Suspense fallback={<div className="page-shell"><GraphFallback /></div>}><AgentNetwork agents={agents} events={events} connected={connected} /></Suspense> }
 
 export function EvidencePage({ evidence, selected }: { evidence: Evidence[]; selected?: Investigation }) {
   return <div className="page-shell">
-    <EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} />
+    <Suspense fallback={<GraphFallback />}><EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} /></Suspense>
     <ClaimsLedger ledger={selected?.report?.claims_ledger} />
     <EvidenceSearch investigationId={selected?.id} />
     <ManipulationScanner />
