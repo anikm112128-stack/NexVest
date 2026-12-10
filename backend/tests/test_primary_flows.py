@@ -65,6 +65,8 @@ class PrimaryFlowTests(unittest.TestCase):
             self.assertEqual(investigation["status"], "completed")
             self.assertEqual(investigation["evidence_count"], 5)
             self.assertEqual(investigation["report"]["decision"], "WATCHLIST · PRIMARY-SOURCE GATE")
+            self.assertIn("plain_language", investigation["report"])
+            self.assertEqual(investigation["report"]["plain_language"]["glossary"][0]["term"], "Operating margin")
             self.assertIn("official company disclosure was retrieved", investigation["report"]["forensic"]["rationale"])
             self.assertGreaterEqual(len(investigation["events"]), 20)
             self.assertEqual(store.bus.events[investigation_id][-1]["kind"], "investigation.completed")
@@ -201,6 +203,22 @@ class PrimaryFlowTests(unittest.TestCase):
         severe, _, _ = scenario_probabilities("market_drawdown", shock_scale=1.75)
         self.assertGreaterEqual(severe["down_5"], mild["down_5"])
         self.assertAlmostEqual(sum(severe.values()), 1.0)
+
+    def test_plain_language_brief_is_jargon_checked(self):
+        from app.explain import plain_language_brief
+
+        report = {"decision": "WATCHLIST · PRIMARY-SOURCE GATE", "data_mode": "synthetic_demo", "forecast": {"probabilities": {"up_5": .1, "range_5": .6, "down_5": .3}, "brier_score": .42}}
+        brief = plain_language_brief(report, company="Demo Co", symbol="SIM:NVST")
+        headings = [section["heading"] for section in brief["sections"]]
+        self.assertEqual(headings, ["What we looked at", "What we found", "What could go wrong", "What we decided", "The odds we recorded", "What you could do next"])
+        terms = [entry["term"] for entry in brief["glossary"]]
+        self.assertIn("Watchlist", terms)
+        self.assertIn("Brier score", terms)
+        self.assertIn("not a buy or a sell signal", brief["sections"][3]["body"])
+        self.assertLess(brief["readability"]["avg_words_per_sentence"], 40)
+        self.assertIn("not financial advice", brief["note"])
+        live = plain_language_brief({**report, "data_mode": "live_delayed", "metrics": {"momentum_6m_pct": 12.5, "volatility_annualized_pct": 22.1, "max_drawdown_pct": 18.4, "above_sma50": True}}, company="Live Co", symbol="LIVE.NS")
+        self.assertIn("annualised volatility", " ".join(section["body"] for section in live["sections"]))
 
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct

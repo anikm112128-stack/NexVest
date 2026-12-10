@@ -208,6 +208,17 @@ def investigation_detail(investigation_id: str):
     return _investigation_public(item)
 
 
+@app.get("/api/investigations/{investigation_id}/plain-language")
+def investigation_plain_language(investigation_id: str):
+    item = store.investigations.get(investigation_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Investigation not found in this session")
+    brief = (item.get("report") or {}).get("plain_language")
+    if not brief:
+        raise HTTPException(status_code=409, detail="The plain-language brief is available after the investigation completes.")
+    return brief
+
+
 @app.get("/api/evidence")
 def evidence(investigation_id: str | None = Query(default=None, max_length=64)):
     return _evidence_rows(investigation_id)

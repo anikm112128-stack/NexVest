@@ -8,6 +8,7 @@ from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
 from .config import DEMO_COMPANY, DEMO_SECTOR, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import engine
+from .explain import plain_language_brief
 from .forecasting import SYNTHETIC_RETURNS, compute_forecast, daily_returns
 from .research.embeddings import embed_texts
 from .research.price_metrics import price_metrics
@@ -146,6 +147,7 @@ class Orchestrator:
                 "Forecast estimates scenario frequencies from the disclosed return sample, not real-world expected returns.",
             ]
             report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
+            report["plain_language"] = plain_language_brief(report, company=item["company"], symbol=item["symbol"])
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
             log.info("Investigation %s completed", investigation_id)
