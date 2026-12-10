@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.database import engine
-from app.main import add_judge_feed_item, agents, create_investigation, dashboard, health, paper_trade, portfolio_config, store, orchestrator
+from app.main import add_judge_feed_item, agents, company_search, create_investigation, dashboard, health, paper_trade, portfolio_config, research_search, store, orchestrator
 from app.schemas import BenchmarkProbabilities, ForecastProbabilities, InvestigationCreate, JudgeFeedItemCreate, PortfolioConfig, TradeCreate
 from app.store import Store
 
@@ -57,9 +57,8 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertEqual(health()["mode"], "synthetic_demo")
         self.assertEqual(health()["live_market_data"], "unavailable")
         self.assertEqual(len(agents()), 8)
-        with self.assertRaises(HTTPException) as unavailable:
-            drive(create_investigation(InvestigationCreate(symbol="NSE:RELIANCE")))
-        self.assertEqual(unavailable.exception.status_code, 503)
+        self.assertEqual(company_search("RELIANCE")["status"], "historical_snapshot")
+        self.assertIsNone(company_search("RELIANCE")["results"][0]["price"])
 
         investigation_id = str(uuid4())
         timestamp = datetime.now(timezone.utc).isoformat()
@@ -116,11 +115,15 @@ class PrimaryFlowTests(unittest.TestCase):
             finally:
                 asyncio.create_task = original_create_task
             self.assertEqual(accepted["status"], "running")
+            self.assertEqual(accepted["data_mode"], "user_supplied_simulation")
             drive(scheduled.pop())
             updated = store.investigations[investigation_id]
             self.assertEqual(updated["status"], "completed")
             self.assertTrue(updated["report"]["scenario_review"]["injection_detected"])
             self.assertEqual(updated["report"]["red_team"]["finding"], "Prompt-like content isolated")
+            supplied_evidence = next(row for row in store.evidence[investigation_id] if row["label"] == "Poisoned disclosure test")
+            self.assertEqual(supplied_evidence["data_mode"], "user_supplied_simulation")
+            self.assertEqual(supplied_evidence["status"], "untrusted")
             self.assertEqual(updated["forecast"]["benchmark_probabilities"], previous_benchmark_probabilities)
             self.assertEqual(len(store.forecasts_for(investigation_id)), 3)
             self.assertEqual(previous_shock_forecast["benchmark_probabilities"], previous_benchmark_probabilities)
@@ -151,6 +154,60 @@ class PrimaryFlowTests(unittest.TestCase):
         finally:
             asyncio.sleep, asyncio.gather = original_sleep, original_gather
             store.bus.unsubscribe(investigation_id, queue)
+
+    def test_reliance_historical_case_keeps_source_scope_and_withholds_forecast(self):
+        store.initialize()
+        scheduled = []
+        original_create_task, original_sleep, original_gather = asyncio.create_task, asyncio.sleep, asyncio.gather
+
+        async def immediate_sleep(_seconds):
+            return None
+
+        async def ordered_gather(*coroutines):
+            return [await coroutine for coroutine in coroutines]
+
+        try:
+            asyncio.create_task = lambda coroutine: scheduled.append(coroutine)
+            asyncio.sleep = immediate_sleep
+            asyncio.gather = ordered_gather
+            accepted = drive(create_investigation(InvestigationCreate(symbol="NSE:RELIANCE")))
+            self.assertEqual(accepted["symbol"], "NSE:RELIANCE")
+            self.assertEqual(accepted["data_mode"], "historical_snapshot")
+            investigation_id = accepted["id"]
+            drive(scheduled.pop())
+        finally:
+            asyncio.create_task, asyncio.sleep, asyncio.gather = original_create_task, original_sleep, original_gather
+
+        investigation = store.investigations[investigation_id]
+        self.assertEqual(investigation["status"], "completed")
+        self.assertEqual(investigation["evidence_count"], 7)
+        self.assertEqual(investigation["report"]["decision"], "HISTORICAL RESEARCH ONLY · NO CURRENT STANCE")
+        self.assertIsNone(investigation["forecast"])
+        self.assertEqual(investigation["report"]["forecast_agent"]["finding"], "No Reliance forecast emitted")
+        self.assertIn("consolidated", investigation["report"]["bull"]["rationale"].lower())
+        self.assertIn("standalone", investigation["report"]["bear"]["rationale"].lower())
+        self.assertTrue(all(row["status"] == "verified" for row in store.evidence[investigation_id]))
+        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in store.evidence[investigation_id]))
+        self.assertEqual(store.forecasts_for(investigation_id), [])
+        self.assertFalse(any(event["kind"] == "rumour.scored" for event in investigation["events"]))
+        self.assertTrue(any(event["kind"] == "investigation.completed" for event in investigation["events"]))
+
+        with self.assertRaises(ValueError):
+            drive(orchestrator.shock(investigation_id, "rbi_rate_hike"))
+        with self.assertRaises(HTTPException) as trade_blocked:
+            paper_trade(TradeCreate(symbol="SIM:NVST", side="BUY", quantity=1, investigation_id=investigation_id))
+        self.assertEqual(trade_blocked.exception.status_code, 409)
+
+        restored = Store()
+        restored.initialize()
+        restored_case = restored.investigations[investigation_id]
+        self.assertEqual(restored_case["data_mode"], "historical_snapshot")
+        restored_evidence = restored.evidence[investigation_id]
+        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in restored_evidence))
+        self.assertTrue(all(row["metric_value"] for row in restored_evidence if row["type"] == "metric"))
+        retrieval = drive(research_search("standalone revenue", investigation_id))
+        self.assertEqual(retrieval["data_mode"], "historical_snapshot")
+        self.assertTrue(all(row["source_url"].startswith("https://www.ril.com/") for row in retrieval["results"]))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
 NexVest is a full-stack research demonstration built around a multi-agent investigation workflow. A user starts an investigation, the backend coordinates specialist research agents, evidence and execution events are recorded, and the frontend presents the findings in a live terminal-style workspace. The project also includes a synthetic forecasting workflow, hypothetical market-shock analysis, rumour review, and a paper-trading portfolio with basic exposure controls.
 
 > [!IMPORTANT]
-> **NexVest currently runs in synthetic demonstration mode by default.** It does not provide live NSE/BSE prices, verified company filings, real news intelligence, brokerage connectivity, or investment recommendations. Dashboard values and the built-in issuer are fictional sample data. Forecast probabilities describe frequencies in a fixed synthetic sample, not the likelihood of real market outcomes. Do not use this project to make financial decisions or place real trades.
+> **NexVest runs without live market feeds by default.** Dashboard index values and the fictional `SIM:NVST` issuer are synthetic. A separate, curated Reliance Industries FY2024–25 case is linked to a historical issuer report; it is not live data and does not include a current quote or valuation. Forecast frequencies apply only to the paired synthetic sample and are not forecasts for Reliance or real market outcomes. Paper trades never reach a broker. Do not use this project to make financial decisions or place real trades.
 
 ---
 
@@ -32,14 +32,14 @@ NexVest is a full-stack research demonstration built around a multi-agent invest
 
 NexVest is designed to make a research process easier to inspect. Instead of returning one unexplained AI-generated answer, it separates an investigation into specialist tasks and exposes the evidence, agent outputs, and execution events behind the resulting report.
 
-The current demo centres on the fictional company **NexVest Demo Industries**, identified by the simulated symbol `SIM:NVST`. The demo packet contains a small set of synthetic financial and business claims. The system deliberately labels those claims as unverified and keeps the lack of primary-source data visible.
+NexVest includes two separate research cases. **NSE:RELIANCE** is a frozen FY2024–25 disclosure snapshot with direct issuer-source links and consolidated/standalone scope labels. **SIM:NVST** is a fictional case used to demonstrate the complete forecast, shock, rumour, and paper-portfolio workflow. The app does not treat the fictional returns as Reliance market history.
 
 ## Features
 
 ### Research workspace
 - Dashboard for investigation activity, agent status, portfolio information, and system health.
-- Company and investigation views backed by the FastAPI API.
-- Evidence records with labels, types, provenance, dates, details, and verification status.
+- Search supports the curated `NSE:RELIANCE` historical case and fictional `SIM:NVST` scenario; other issuers are explicitly unavailable without a live provider.
+- Evidence records include labels, reporting scope, provenance, dates, source links, details, and verification status.
 - Evidence graph and agent-network visualisations.
 - Investigation activity streamed from the backend over WebSockets.
 
@@ -53,6 +53,7 @@ The current demo centres on the fictional company **NexVest Demo Industries**, i
 
 ### Forecasting and scenario analysis
 - Empirical scenario frequencies calculated from a fixed, disclosed synthetic return sample.
+- Reliance forecasts are withheld until a dated, source-valid Reliance price-return series is configured.
 - Three displayed outcome buckets: rise of at least 5%, within a 5% range, and fall of at least 5%.
 - Hypothetical shocks for an RBI rate hike, crude-oil spike, earnings miss, broad market drawdown, and regulatory change.
 - Before-and-after forecast records. A shock creates a new forecast rather than overwriting the earlier record.
@@ -92,6 +93,10 @@ At a high level, the current backend workflow follows this sequence:
 The backend publishes investigation and agent events as work progresses. The frontend subscribes to the investigation WebSocket endpoint so the activity view can update while the workflow is running.
 
 The exact orchestration logic lives in `backend/app/orchestration.py`; agent definitions and provider execution live under `backend/app/agents/`.
+
+### Historical Reliance case
+
+The FY2024–25 Reliance snapshot is stored in `backend/app/data_sources/reliance_fy2025.py`. Its figures are attached to the issuer's [FY2024–25 financial performance review](https://www.ril.com/ar2024-25/financial-performance-and-review.html), with the reporting period and source URL visible in evidence details. Consolidated and standalone metrics are kept distinct. The Forensic Analyst performs a single-source consistency check; the UI states that it is not an independent second-source reconciliation. This case deliberately emits no Reliance price forecast, market shock, or paper order.
 
 ## Agent team
 
@@ -148,6 +153,8 @@ The frontend is a single-page React application built with Vite and TypeScript. 
 - **Lucide React** for icons.
 
 The Vite development server proxies `/api` requests to the FastAPI server on port `8000` and forwards `/ws` WebSocket connections to the same backend.
+
+For a same-origin production-style demo, the root `Dockerfile` builds the Vite frontend and serves it from FastAPI alongside the REST API and WebSocket endpoint. `render.yaml` describes a Render Free web service. Its SQLite database is ephemeral and can reset on restart; the supported-case catalog and a fresh virtual portfolio are initialized at startup, while issuer evidence is created when an investigation runs. Live-service creation requires connecting this repository in Render.
 
 ### Backend
 

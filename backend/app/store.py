@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from sqlalchemy import inspect, select, text
 
-from .config import DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import DEMO_COMPANY, DEMO_SYMBOL, RELIANCE_COMPANY, RELIANCE_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import SessionLocal
 from .portfolio.risk import assess_buy
 from .models import (
@@ -89,10 +89,28 @@ class Store:
                 for column in ("beat_index", "track_index", "lag_index"):
                     if column not in forecast_columns:
                         connection.execute(text(f"ALTER TABLE forecasts ADD COLUMN {column} FLOAT"))
+            source_columns = {column["name"] for column in inspect(engine).get_columns("sources")}
+            if "source_url" not in source_columns:
+                with engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE sources ADD COLUMN source_url VARCHAR(1000)"))
+            if engine.dialect.name == "postgresql":
+                source_date_column = next(column for column in inspect(engine).get_columns("sources") if column["name"] == "source_date")
+                if getattr(source_date_column["type"], "length", None) is not None and source_date_column["type"].length < 64:
+                    with engine.begin() as connection:
+                        connection.execute(text("ALTER TABLE sources ALTER COLUMN source_date TYPE VARCHAR(64)"))
+            evidence_columns = {column["name"] for column in inspect(engine).get_columns("evidence")}
+            if "metric_value" not in evidence_columns:
+                with engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE evidence ADD COLUMN metric_value VARCHAR(120)"))
             with SessionLocal() as db:
-                company = db.scalar(select(Company).where(Company.symbol == DEMO_SYMBOL))
-                if company is None:
-                    db.add(Company(symbol=DEMO_SYMBOL, name=DEMO_COMPANY, exchange="SIM", sector="Industrials", data_mode="synthetic_demo"))
+                companies = (
+                    (DEMO_SYMBOL, DEMO_COMPANY, "SIM", "Industrials", "synthetic_demo"),
+                    (RELIANCE_SYMBOL, RELIANCE_COMPANY, "NSE", "Diversified", "historical_snapshot"),
+                )
+                for symbol, name, exchange, sector, data_mode in companies:
+                    company = db.scalar(select(Company).where(Company.symbol == symbol))
+                    if company is None:
+                        db.add(Company(symbol=symbol, name=name, exchange=exchange, sector=sector, data_mode=data_mode))
                 portfolio = db.scalar(select(PortfolioRow).where(PortfolioRow.name == "NexVest paper demo"))
                 if portfolio is None:
                     db.add(PortfolioRow(name="NexVest paper demo", initial_capital=1_000_000, cash=1_000_000, risk_json=json.dumps({"cash_reserve_pct": 15, "max_position_pct": 10, "max_drawdown_pct": 12})))
@@ -107,11 +125,12 @@ class Store:
                         report = json.loads(row.output_json or "{}")
                     except json.JSONDecodeError:
                         report = {}
-                    self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": "synthetic_demo", "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
+                    data_mode = "historical_snapshot" if row.symbol == RELIANCE_SYMBOL else "synthetic_demo"
+                    self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": data_mode, "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
                     self.evidence[row.id] = []
                 for row in db.scalars(select(EvidenceRow).order_by(EvidenceRow.created_at)).all():
                     source = db.get(SourceRow, row.source_id) if row.source_id else None
-                    evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "date": source.source_date if source else "Unknown", "detail": row.detail, "agent": row.agent_id}
+                    evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "source_url": source.source_url if source else None, "date": source.source_date if source else "Unknown", "detail": row.detail, "metric_value": row.metric_value, "agent": row.agent_id, "data_mode": source.provenance if source else "unknown"}
                     self.evidence.setdefault(row.investigation_id, []).append(evidence)
                 for item in self.investigations.values():
                     item["evidence_count"] = len(self.evidence.get(item["id"], []))
@@ -162,10 +181,11 @@ class Store:
         try:
             with SessionLocal() as db:
                 source_id = str(uuid4())
-                db.add(SourceRow(id=source_id, investigation_id=investigation_id, label=evidence["source"], source_type=evidence["type"], source_date=evidence["date"], provenance="synthetic_demo", content_hash=hashlib.sha256(evidence["detail"].encode("utf-8")).hexdigest()))
-                db.add(EvidenceRow(id=evidence["id"], investigation_id=investigation_id, label=evidence["label"], evidence_type=evidence["type"], verification_status=evidence["status"], source_id=source_id, detail=evidence["detail"], agent_id=evidence.get("agent")))
+                provenance = evidence.get("data_mode", "synthetic_demo")
+                db.add(SourceRow(id=source_id, investigation_id=investigation_id, label=evidence["source"], source_type=evidence["type"], source_date=evidence["date"], source_url=evidence.get("source_url"), provenance=provenance, content_hash=hashlib.sha256(evidence["detail"].encode("utf-8")).hexdigest()))
+                db.add(EvidenceRow(id=evidence["id"], investigation_id=investigation_id, label=evidence["label"], evidence_type=evidence["type"], verification_status=evidence["status"], source_id=source_id, detail=evidence["detail"], metric_value=evidence.get("metric_value"), agent_id=evidence.get("agent")))
                 if evidence["type"] in {"claim", "metric", "risk"}:
-                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=evidence["status"], observed_fact=True))
+                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=evidence["status"], observed_fact=provenance == "historical_snapshot"))
                 db.commit()
         except Exception:
             log.exception("Could not persist evidence")

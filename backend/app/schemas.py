@@ -9,7 +9,7 @@ class StrictModel(BaseModel):
 
 
 class InvestigationCreate(StrictModel):
-    symbol: str = Field(default="SIM:NVST", min_length=2, max_length=32)
+    symbol: str = Field(default="NSE:RELIANCE", min_length=2, max_length=32)
 
 
 class TradeCreate(StrictModel):

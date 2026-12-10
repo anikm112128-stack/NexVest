@@ -46,3 +46,28 @@
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid #8eb2ff;outline-offset:3px}
 @media(forced-colors:active){.skip-link{border:1px solid ButtonText;background:Canvas;color:CanvasText}.status-led{outline:1px solid currentColor}}
 .forecast-column .relative-shock-summary{margin-top:7px;padding-top:7px;border-top:1px solid #344359;color:#a9bbdb}
+
+/* Historical-source case and keyboard-first reading improvements. */
+.source-link,.evidence-meta a,.verification-record a{color:#a9c4ff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.source-link{display:inline-flex;margin-top:9px;padding:7px 9px;border:1px solid #405476;background:#111a29;font-size:11px;font-weight:650}
+.source-link:hover,.evidence-meta a:hover,.verification-record a:hover{color:#d7e4ff}
+.case-metric span{line-height:1.45}
+.case-metric b{overflow-wrap:anywhere}
+.case-tabs button[aria-selected="true"]{color:#f1f4fa;border-bottom-color:#5b8cff}
+.case-tabs button:focus-visible{outline-offset:-3px}
+.case-list .case-item[aria-current="true"]{border-color:#5b8cff}
+.case-progress [role="progressbar"]{overflow:hidden}
+.selected-evidence{scroll-margin-block:1rem}
+.verification-record small a{display:inline-block;margin-left:3px}
+.case-event-list{max-height:280px;overflow:auto;overscroll-behavior:contain}
+.sparkline svg{display:block;width:100%;height:100%;overflow:visible}
+.sparkline-positive{color:#21c98b}
+.sparkline-negative{color:#f05b68}
+@media(max-width:680px){
+  .case-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .case-metric{min-width:0;padding:11px}
+  .case-metric span,.case-metric small,.case-item small,.verification-record small,.activity-message,.activity-time,.event-kind,.tiny-mono,.flow-legend>span,.app-footer,.case-event small{font-size:10px!important;line-height:1.45}
+  .case-tabs{overflow-x:auto;scrollbar-width:thin}
+  .case-tabs button{min-height:40px;padding-inline:10px;font-size:11px}
+  .source-link{min-height:40px;align-items:center}
+}

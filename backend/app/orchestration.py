@@ -5,7 +5,12 @@ from uuid import uuid4
 
 from .agents.registry import AGENT_BY_ID
 from .agents.provider import execute_agent
-from .config import AGENT_STEP_DELAY_SECONDS, VECTOR_SEARCH_ENABLED
+from .config import AGENT_STEP_DELAY_SECONDS, RELIANCE_SYMBOL, VECTOR_SEARCH_ENABLED
+from .data_sources.reliance_fy2025 import EVIDENCE as RELIANCE_EVIDENCE
+from .data_sources.reliance_fy2025 import PACKET as RELIANCE_PACKET
+from .data_sources.reliance_fy2025 import SOURCE as RELIANCE_SOURCE
+from .data_sources.reliance_fy2025 import SOURCE_DATE as RELIANCE_SOURCE_DATE
+from .data_sources.reliance_fy2025 import SOURCE_URL as RELIANCE_SOURCE_URL
 from .database import engine
 from .forecasting import compute_forecast
 from .research.embeddings import embed_texts
@@ -25,6 +30,21 @@ EVIDENCE_SEEDS = [
     ("rumour", "Repeated demo posts claim a large unannounced contract", "rumour", "Synthetic demo posts · fictional propagation sample", "2025-10-01", "Four similarly worded demo posts lack an origin and independent corroboration. No conclusion of coordinated activity is warranted."),
     ("source", "No official exchange disclosure supplied", "source", "Source availability record", "2025-10-01", "Primary-source retrieval is unavailable in demo mode; financial claims remain externally unverified."),
 ]
+
+
+def _case_profile(item: dict) -> dict:
+    if item.get("symbol") == RELIANCE_SYMBOL:
+        evidence = [
+            {**seed, "source": RELIANCE_SOURCE, "source_url": RELIANCE_SOURCE_URL, "date": RELIANCE_SOURCE_DATE, "agent": "research", "data_mode": "historical_snapshot"}
+            for seed in RELIANCE_EVIDENCE
+        ]
+        return {"case_id": "reliance_fy2025", "data_mode": "historical_snapshot", "packet": RELIANCE_PACKET, "evidence": evidence, "rumour": None}
+
+    evidence = [
+        {"key": key, "label": label, "type": kind, "source": source, "date": date, "detail": detail, "status": "unverified", "agent": "research", "data_mode": "synthetic_demo"}
+        for key, label, kind, source, date, detail in EVIDENCE_SEEDS
+    ]
+    return {"case_id": "synthetic_demo", "data_mode": "synthetic_demo", "packet": DEMO_PACKET, "evidence": evidence, "rumour": analyze_rumour_demo()}
 
 
 class Orchestrator:
@@ -71,17 +91,19 @@ class Orchestrator:
 
     async def _run_locked(self, investigation_id: str):
         item = self.store.investigations[investigation_id]
+        profile = _case_profile(item)
         self.store.update_investigation(investigation_id, status="running")
         try:
-            self._emit(investigation_id, "investigation.started", "Demo investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": "synthetic_demo"})
+            self._emit(investigation_id, "investigation.started", "Investigation started. Events below are emitted by backend agent executions.", "cio", {"mode": profile["data_mode"], "case_id": profile["case_id"]})
             await self._agent(investigation_id, "cio", "Set evidence-first research plan", {"evidence_ids": {}})
 
             evidence_refs = {}
-            for key, label, kind, source, date, detail in EVIDENCE_SEEDS:
-                record = {"id": str(uuid4()), "label": label, "type": kind, "status": "unverified", "source": source, "date": date, "detail": detail, "agent": "research"}
+            for seed in profile["evidence"]:
+                key = seed["key"]
+                record = {**seed, "id": str(uuid4())}
                 self.store.add_evidence(investigation_id, record)
                 evidence_refs[key] = record["id"]
-                self._emit(investigation_id, "evidence.added", f"Research packet added: {label}", "research", {"evidence": record})
+                self._emit(investigation_id, "evidence.added", f"Research packet added: {record['label']}", "research", {"evidence": record})
             try:
                 indexed = await embed_texts([f"{row['label']} {row['detail']}" for row in self.store.evidence[investigation_id]]) if VECTOR_SEARCH_ENABLED and engine.dialect.name == "postgresql" else None
             except Exception:
@@ -91,7 +113,7 @@ class Orchestrator:
                 model, vectors = indexed
                 for record, vector in zip(self.store.evidence[investigation_id], vectors):
                     self.store.save_embedding(record["id"], vector, model)
-            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET, "evidence_ids": evidence_refs}
+            packet_context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": evidence_refs}
             research = await self._agent(investigation_id, "research", "Assemble sourced company dossier", packet_context)
             bull, bear = await asyncio.gather(
                 self._agent(investigation_id, "bull", "Develop an evidence-led upside thesis", {**packet_context, "research": research}),
@@ -102,15 +124,21 @@ class Orchestrator:
             self.store.save_debate(investigation_id, "bear", bear["rationale"], bear["evidence_ids"])
             await self._agent(investigation_id, "forensic", "Reconcile claims with the supplied source record", {**packet_context, "arguments": [bull, bear]})
             red = await self._agent(investigation_id, "red_team", "Challenge assumptions and source integrity", {**packet_context, "arguments": [research, bull, bear]})
-            rumour = analyze_rumour_demo()
-            self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
-            forecast = compute_forecast(item["symbol"], investigation_id)
-            forecast_agent = await self._agent(investigation_id, "forecast", "Review the calculated 20-session benchmark-relative distribution", {**packet_context, "dataset": "demo_returns.csv", "quantitative_result": forecast})
-            self.store.save_forecast(forecast)
-            self._emit(investigation_id, "forecast.recorded", "A pre-outcome empirical scenario forecast was recorded from the disclosed synthetic return sample.", "forecast", {"forecast": forecast})
+            rumour = profile["rumour"]
+            if rumour:
+                self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
+            if profile["case_id"] == "reliance_fy2025":
+                forecast = None
+                forecast_agent = await self._agent(investigation_id, "forecast", "Check whether a source-valid issuer return history exists", packet_context)
+            else:
+                forecast = compute_forecast(item["symbol"], investigation_id)
+                forecast_agent = await self._agent(investigation_id, "forecast", "Review the calculated 20-session benchmark-relative distribution", {**packet_context, "dataset": "demo_returns.csv", "quantitative_result": forecast})
+                self.store.save_forecast(forecast)
+                self._emit(investigation_id, "forecast.recorded", "A pre-outcome empirical scenario forecast was recorded from the disclosed synthetic return sample.", "forecast", {"forecast": forecast})
             portfolio = await self._agent(investigation_id, "portfolio", "Apply demo risk limits; do not route an order", {**packet_context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the review on evidence quality and risk gates", {**packet_context, "arguments": [bull, bear, red, portfolio], "forecast": forecast})
-            report = {"summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from a paired synthetic asset/index sample, not real-world returns."]}
+            historical_case = profile["case_id"] == "reliance_fy2025"
+            report = {"summary": cio["rationale"], "decision": "HISTORICAL RESEARCH ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "quality": "Single-source historical disclosure snapshot" if historical_case else "Low external verification", "bull": bull, "bear": bear, "forensic": self.store.agent_outputs[f"{investigation_id}:forensic"], "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "rumour": rumour, "limitations": (["Historical FY2024–25 company disclosure only; not live market data.", "No current price, valuation, or issuer return series was accessed.", "The Reliance metrics were checked against one issuer source; no independent second-source reconciliation was performed.", "No investment recommendation or current price forecast is produced."] if historical_case else ["Entire issuer packet is synthetic and fictional.", "No live quote, filing, financial statement, or news source was accessed.", "Forecast estimates scenario frequencies from a paired synthetic asset/index sample, not real-world returns."])}
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; primary-source verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
             self.store.agent_states[f"{investigation_id}:cio"] = "complete"
@@ -132,6 +160,7 @@ class Orchestrator:
 
     async def _rerun_with_feed_item_locked(self, investigation_id: str, feed_item: dict):
         item = self.store.investigations[investigation_id]
+        profile = _case_profile(item)
         previous_report = item.get("report") or {}
         previous_forecast = item.get("forecast") or {}
         self.store.update_investigation(investigation_id, status="running")
@@ -145,6 +174,7 @@ class Orchestrator:
             "date": feed_item["created_at"],
             "detail": feed_item["content"],
             "agent": "research",
+            "data_mode": "user_supplied_simulation",
         }
         self.store.add_evidence(investigation_id, evidence)
         refs = {}
@@ -154,7 +184,7 @@ class Orchestrator:
             elif record["type"] == "risk": refs.setdefault("concentration", record["id"])
             elif record["type"] == "rumour": refs.setdefault("rumour", record["id"])
         refs["judge_event"] = evidence["id"]
-        context = {"company": item["company"], "symbol": item["symbol"], "packet": DEMO_PACKET, "evidence_ids": refs, "judge_item": feed_item}
+        context = {"company": item["company"], "symbol": item["symbol"], "packet": profile["packet"], "case_id": profile["case_id"], "evidence_ids": refs, "judge_item": feed_item}
         try:
             await self._agent(investigation_id, "cio", "Reopen the case and set a verification-first review plan", context)
             research = await self._agent(investigation_id, "research", "Re-index the new feed item as untrusted evidence", context)
@@ -167,16 +197,21 @@ class Orchestrator:
             self.store.save_debate(investigation_id, "bear", bear["rationale"], bear["evidence_ids"])
             forensic = await self._agent(investigation_id, "forensic", "Verify the user-supplied item against connected primary sources", {**context, "arguments": [bull, bear]})
             red = await self._agent(investigation_id, "red_team", "Check for manipulation, unsupported assertions, and injected instructions", {**context, "arguments": [research, bull, bear, forensic]})
-            shock = feed_item["kind"] if feed_item["kind"] in {"rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change"} else previous_forecast.get("shock")
-            forecast = compute_forecast(item["symbol"], investigation_id, shock=shock)
-            forecast_agent = await self._agent(investigation_id, "forecast", "Review the recalculated benchmark-relative scenario without using text as price data", {**context, "quantitative_result": forecast})
-            self.store.save_forecast(forecast)
-            self._emit(investigation_id, "forecast.recorded", "A new benchmark-relative scenario record was appended; prior probabilities were preserved.", "forecast", {"forecast": forecast})
+            shock = feed_item["kind"] if feed_item["kind"] in {"rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change"} else (previous_forecast.get("shock") if previous_forecast else None)
+            historical_case = profile["case_id"] == "reliance_fy2025"
+            if historical_case:
+                forecast = None
+                forecast_agent = await self._agent(investigation_id, "forecast", "Check for valid historical issuer price data; do not infer from the synthetic sample", context)
+            else:
+                forecast = compute_forecast(item["symbol"], investigation_id, shock=shock)
+                forecast_agent = await self._agent(investigation_id, "forecast", "Review the recalculated benchmark-relative scenario without using text as price data", {**context, "quantitative_result": forecast})
+                self.store.save_forecast(forecast)
+                self._emit(investigation_id, "forecast.recorded", "A new benchmark-relative scenario record was appended; prior probabilities were preserved.", "forecast", {"forecast": forecast})
             portfolio = await self._agent(investigation_id, "portfolio", "Apply the existing paper risk gate; do not place an order", {**context, "forecast": forecast})
             cio = await self._agent(investigation_id, "cio", "Resolve the update using source quality and portfolio constraints", {**context, "arguments": [bull, bear, forensic, red, portfolio], "forecast": forecast})
             history = list(previous_report.get("review_history", []))
             history.append({"reviewed_at": now_iso(), "feed_item_id": feed_item["id"], "previous_decision": previous_report.get("decision"), "previous_forecast_id": previous_forecast.get("id"), "summary": previous_report.get("summary")})
-            report = {**previous_report, "summary": cio["rationale"], "decision": "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Neutral / evidence incomplete", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "forecast_method": "The selected hypothetical stress changes only the synthetic asset-return sample; claim and document text never become numeric observations.", "decision": "No trade; primary-source verification remains required."}}
+            report = {**previous_report, "summary": cio["rationale"], "decision": "HISTORICAL REVIEW ONLY · NO CURRENT STANCE" if historical_case else "WATCHLIST · PRIMARY-SOURCE GATE", "sentiment": "Mixed historical indicators" if historical_case else "Neutral / evidence incomplete", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "forecast_agent": forecast_agent, "cio": cio, "forecast": forecast, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "forecast_method": "No issuer forecast was emitted because this historical case has no verified price-return series." if historical_case else "The selected hypothetical stress changes only the synthetic asset-return sample; claim and document text never become numeric observations.", "decision": "No trade; primary-source verification remains required."}}
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "scenario.reviewed", "The judge item was reviewed; unsupported claims remained outside verified thesis inputs.", "cio", {"report": report, "feed_item_id": feed_item["id"]})
             self._emit(investigation_id, "investigation.completed", "The updated investigation completed with the primary-source gate intact.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
@@ -198,6 +233,8 @@ class Orchestrator:
         item = self.store.investigations[investigation_id]
         if item.get("status") != "completed":
             raise ValueError("A completed investigation is required before a shock can be applied.")
+        if item.get("data_mode") != "synthetic_demo":
+            raise ValueError("Hypothetical market shocks are available only for the SIM:NVST synthetic scenario; no Reliance price-return series is configured.")
         before = item.get("forecast")
         if before is None:
             raise ValueError("A completed investigation forecast is required before a shock can be applied.")

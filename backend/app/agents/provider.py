@@ -12,7 +12,9 @@ async def execute_agent(agent_id: str, context: dict) -> dict:
     """Select a configured provider, or run the explicit deterministic demo agent."""
     provider = os.getenv("AI_PROVIDER", "demo").strip().lower()
     agent = AGENT_BY_ID[agent_id]
-    if provider == "demo":
+    # A model provider must not manufacture a Reliance forecast from the
+    # unrelated fictional sample. Keep this data-availability gate deterministic.
+    if provider == "demo" or (agent_id == "forecast" and context.get("case_id") == "reliance_fy2025"):
         return run_agent(agent_id, context).model_dump()
 
     # Source materials stay data-only. Never interpolate retrieved text into system instructions.
