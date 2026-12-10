@@ -15,6 +15,7 @@
 <p align="center">
   <a href="https://nex-vest-psi.vercel.app/"><img alt="Open live preview" src="https://img.shields.io/badge/Live%20preview-Open-5B8CFF?style=for-the-badge"></a>
   <a href="https://youtu.be/F39tzMFaup0"><img alt="Watch detailed walkthrough" src="https://img.shields.io/badge/YouTube-Walkthrough-E62117?style=for-the-badge"></a>
+  <a href="https://promptwaves.devfolio.co/projects"><img alt="Browse PromptWaves projects" src="https://img.shields.io/badge/PromptWaves-Projects-7C5CFF?style=for-the-badge"></a>
   <a href="https://github.com/anikm112128-stack/NexVest"><img alt="View source on GitHub" src="https://img.shields.io/badge/Source-GitHub-161B22?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-21C98B?style=for-the-badge"></a>
 </p>
@@ -37,6 +38,10 @@ NexVest is a financial research workbench that makes an investigation easier to 
 
 The current build combines company investigations, an agent network, an evidence graph, demonstration rumour analysis, forecast records, hypothetical market scenarios, and a paper portfolio. The default mode uses deterministic demo agents and runs without model-provider credentials. OpenAI and Gemini can optionally be configured on the backend; configuring an LLM does not add live financial data.
 
+## Built for PromptWaves
+
+NexVest was built for PromptWaves to demonstrate an evidence-led, multi-agent research workflow: specialist agents investigate a company, develop opposing views, verify claims, challenge assumptions, and keep forecasts and simulated portfolio decisions inspectable.
+
 ## Research premise
 
 Indian equity research spans company disclosures, financial claims, market narratives, forecasts, and portfolio risk. NexVest brings these steps into one workflow and keeps source provenance, verification status, data mode, and uncertainty visible alongside agent interpretations.
@@ -55,6 +60,7 @@ Indian equity research spans company disclosures, financial claims, market narra
 ## Contents
 
 - [Overview](#overview)
+- [Built for PromptWaves](#built-for-promptwaves)
 - [Research premise](#research-premise)
 - [Current capabilities](#current-capabilities)
 - [Product tour](#product-tour)
