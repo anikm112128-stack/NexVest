@@ -191,6 +191,10 @@ class PrimaryFlowTests(unittest.TestCase):
             with client.websocket_connect("/ws/investigations/missing", headers={"origin": "http://evil.example"}):
                 pass
         self.assertEqual(rejected.exception.code, 4403)
+        with self.assertRaises(WebSocketDisconnect) as same_origin:
+            with client.websocket_connect("/ws/investigations/missing", headers={"origin": "http://testserver"}):
+                pass
+        self.assertEqual(same_origin.exception.code, 4404)
 
     def test_store_initialize_is_idempotent(self):
         store.initialize()

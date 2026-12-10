@@ -5,14 +5,17 @@ import re
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .agents.registry import AGENTS
-from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
+from .config import AI_PROVIDER, DEMO_COMPANY, DEMO_PRICE, DEMO_SYMBOL, FRONTEND_DIST_DIR, FRONTEND_ORIGINS, LIVE_MARKET_DATA, VECTOR_SEARCH_ENABLED
 from .data_sources import market
 from .data_sources.status import provider_status
 from .database import SessionLocal, engine
@@ -40,6 +43,9 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="NexVest Financial Intelligence API", version="0.1.0", lifespan=lifespan)
 ALLOWED_ORIGINS = FRONTEND_ORIGINS
+_frontend_dist = Path(FRONTEND_DIST_DIR) if FRONTEND_DIST_DIR else None
+FRONTEND_SERVED = bool(_frontend_dist and _frontend_dist.is_dir())
+SPA_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'"
 app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
 
 
@@ -56,7 +62,10 @@ async def security_headers(request, call_next):
     if request.url.path.startswith("/api"):
         response.headers.setdefault("Cache-Control", "no-store")
     if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
-        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        # API responses get the strictest policy; a served SPA needs its own
+        # assets, fonts and WebSocket connection.
+        strict = request.url.path.startswith(("/api", "/ws")) or not FRONTEND_SERVED
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'" if strict else SPA_CSP)
     return response
 
 
@@ -437,7 +446,11 @@ async def market_shock(payload: ShockCreate):
 @app.websocket("/ws/investigations/{investigation_id}")
 async def investigation_stream(websocket: WebSocket, investigation_id: str):
     origin = websocket.headers.get("origin")
-    if origin and origin not in ALLOWED_ORIGINS:
+    host = websocket.headers.get("host")
+    # Allow the configured dev origins and any same-origin deployment (the
+    # Docker image serves the SPA from this same host).
+    same_origin = bool(origin and host and urlparse(origin).netloc == host)
+    if origin and origin not in ALLOWED_ORIGINS and not same_origin:
         await websocket.close(code=4403, reason="Origin not allowed")
         return
     if investigation_id not in store.investigations:
@@ -457,3 +470,9 @@ async def investigation_stream(websocket: WebSocket, investigation_id: str):
         pass
     finally:
         store.bus.unsubscribe(investigation_id, queue)
+
+
+# Optional single-container deployment: serve the built SPA after the API and
+# WebSocket routes, which keep precedence over the static mount.
+if FRONTEND_SERVED:
+    app.mount("/", StaticFiles(directory=_frontend_dist, html=True), name="frontend")

@@ -35,3 +35,6 @@ FRONTEND_ORIGINS = [
 # Pause between agent stages so the event stream reads like a real orchestration.
 # Set to 0 for the fastest possible demo or tests.
 AGENT_STEP_DELAY_SECONDS = max(0.0, float(os.getenv("AGENT_STEP_DELAY_SECONDS", "0.28")))
+# Optional directory of a built frontend. When set, FastAPI serves the SPA too,
+# which allows a single-container deployment.
+FRONTEND_DIST_DIR = os.getenv("FRONTEND_DIST_DIR", "").strip()
