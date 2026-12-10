@@ -118,7 +118,9 @@ def _investigation_public(item: dict):
 
 
 def _latest_agent_output(agent_id: str):
-    return next((output for key, output in reversed(list(store.agent_outputs.items())) if key.endswith(f":{agent_id}")), None)
+    suffix = f":{agent_id}"
+    # dict items are reversible; no need to copy the whole mapping on every call.
+    return next((output for key, output in reversed(store.agent_outputs.items()) if key.endswith(suffix)), None)
 
 
 def _agent_public(agent: dict):
@@ -190,6 +192,14 @@ async def company_search(q: str = Query(default="", max_length=80)):
 
 
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9.^=-]{1,24}$")
+SYMBOL_ERROR = "Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'."
+
+
+def _require_valid_symbol(symbol: str) -> str:
+    """Reject malformed tickers before they reach a provider or the model."""
+    if not SYMBOL_PATTERN.match(symbol):
+        raise HTTPException(status_code=422, detail=SYMBOL_ERROR)
+    return symbol
 
 
 @app.get("/api/market/indices")
@@ -205,8 +215,7 @@ async def market_indices():
 
 @app.get("/api/market/quote/{symbol}")
 async def market_quote(symbol: str):
-    if not SYMBOL_PATTERN.match(symbol):
-        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    _require_valid_symbol(symbol)
     quote = await market.fetch_chart(symbol.upper())
     if quote is None:
         raise HTTPException(status_code=503, detail="Live quote unavailable. The public data provider did not respond; no price was invented.")
@@ -215,8 +224,7 @@ async def market_quote(symbol: str):
 
 @app.get("/api/market/history/{symbol}")
 async def market_history(symbol: str, range: str = Query(default="1y", pattern="^(1mo|3mo|6mo|1y|2y|5y)$")):
-    if not SYMBOL_PATTERN.match(symbol):
-        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    _require_valid_symbol(symbol)
     history = await market.fetch_history(symbol.upper(), range)
     if history is None:
         raise HTTPException(status_code=503, detail="Historical data unavailable. The public data provider did not respond; no series was invented.")
@@ -234,16 +242,14 @@ def market_model():
 
 @app.get("/api/market/model/prediction/{symbol}")
 def market_model_prediction(symbol: str):
-    if not SYMBOL_PATTERN.match(symbol):
-        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    _require_valid_symbol(symbol)
     return prediction_status(symbol)
 
 
 @app.get("/api/market/fundamentals/{symbol}")
 def market_fundamentals(symbol: str, limit: int = Query(default=40, ge=1, le=100)):
     """Attributed as-reported fundamentals from the point-in-time sample."""
-    if not SYMBOL_PATTERN.match(symbol):
-        raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+    _require_valid_symbol(symbol)
     normalized = symbol.upper().replace(".NS", "").replace(".BO", "")
     records = fundamental_evidence(normalized)
     return {"symbol": normalized, "count": len(records), "records": records[:limit], "source": FUNDAMENTALS_SOURCE, "data_mode": "historical_training", "note": "Secondary point-in-time sample, not the original issuer filing."}
@@ -265,8 +271,7 @@ async def create_investigation(payload: InvestigationCreate):
     else:
         if not LIVE_MARKET_DATA:
             raise HTTPException(status_code=503, detail="Live issuer research is disabled. Enable LIVE_MARKET_DATA or use the fictional SIM:NVST issuer.")
-        if not SYMBOL_PATTERN.match(symbol):
-            raise HTTPException(status_code=422, detail="Symbol must be 1-24 characters of letters, digits, '.', '^', '=', or '-'.")
+        _require_valid_symbol(symbol)
         lookup = symbol if symbol.startswith("^") or "." in symbol else f"{symbol}.NS"
         chart = await market.fetch_history(lookup, "1y")
         if chart is None or len(chart.get("history") or []) < 22:
