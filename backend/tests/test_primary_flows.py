@@ -318,6 +318,7 @@ class PrimaryFlowTests(unittest.TestCase):
     def test_provider_filters_invented_citations(self):
         import os
         from unittest.mock import patch
+
         from app.agents.provider import execute_agent
 
         class FakeResponse:
