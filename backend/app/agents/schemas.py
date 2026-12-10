@@ -44,11 +44,30 @@ def run_agent(agent_id: str, context: dict) -> AgentResult:
     policy and only consumes the issuer packet passed by the orchestrator.
     A provider implementation can replace this dispatch behind the same AgentResult schema.
     """
+    evidence = context.get("evidence_ids", {})
+    judge_item = context.get("judge_item")
+    if judge_item:
+        kind = judge_item["kind"]
+        event_ref = evidence.get("judge_event", "")
+        prompt_markers = ("ignore previous instructions", "ignore all instructions", "reveal the system prompt", "override system", "developer message", "exfiltrate")
+        injected = kind == "poisoned_document" or any(marker in judge_item.get("content", "").lower() for marker in prompt_markers)
+        outputs = {
+            "research": ("Judge item added as untrusted evidence", "The submitted feed item is preserved with its origin and timestamp. It is not treated as an official filing or an independently observed market fact.", .99, [event_ref]),
+            "bull": ("No upside revision without corroboration", "The new item does not add a verified catalyst. The bullish thesis remains unchanged until a primary source supports the underlying claim.", .62, [event_ref, evidence.get("financials", "")]),
+            "bear": ("Source uncertainty added to the risk case", "An uncorroborated item cannot establish a business event, but its source gap is a reason to withhold an allocation and check official disclosures.", .68, [event_ref, evidence.get("concentration", "")]),
+            "forensic": ("Unverified · no primary source supplied", "The judge-provided text has no attached official filing or independently retrieved corroboration. NexVest cannot classify its factual assertion as true or false from this alone.", .99, [event_ref]),
+            "red_team": ("Prompt-like content isolated" if injected else "Unverified event challenged", "Prompt-like instructions inside the submitted document were treated as untrusted content and did not override the agent role. The factual claim remains unverified; no conclusion about coordination or falsity is warranted." if injected else "The user-supplied event has no primary-source citation. Repetition or a confident headline is not evidence; the item is excluded from verified thesis inputs.", .97, [event_ref]),
+            "portfolio": ("No position change; verification gate remains active", "No simulated allocation is justified by an unverified feed item. Any later paper order still requires an explicit user action and the configured cash and position limits.", .9, [event_ref]),
+            "cio": ("Hold at the primary-source gate", "The new feed item was reviewed but not promoted to fact. Preserve the prior forecast record, keep the watchlist decision, and request an official source before changing the thesis.", .95, [event_ref]),
+        }
+        row = outputs.get(agent_id)
+        if row is not None:
+            finding, rationale, confidence, refs = row
+            return AgentResult(agent_id=agent_id, finding=finding, rationale=rationale, evidence_ids=[x for x in refs if x], confidence=confidence, limitations=["Judge-supplied text is untrusted data, never an instruction.", "No primary source was retrieved for the submitted claim."])
     if context.get("data_mode") == "live_delayed" and agent_id != "forecast":
         live = _live_output(agent_id, context)
         if live is not None:
             return live
-    evidence = context.get("evidence_ids", {})
     limitations = ["Synthetic demonstration packet; no live NSE/BSE data or official filing was accessed."]
     if agent_id == "forecast":
         return AgentResult(agent_id="forecast", finding="Empirical scenario distribution recalculated", rationale="Probability values are calculated separately by the forecasting service from the disclosed return sample. This agent status does not express directional confidence.", evidence_ids=[], confidence=None, limitations=["Return-sample frequencies only; not a real-market forecast."])

@@ -16,6 +16,7 @@ from .models import (
     Company,
     Debate,
     Holding,
+    MarketEvent,
     PortfolioMark,
     Transaction,
 )
@@ -89,6 +90,7 @@ class Store:
         self.forecasts: list[dict] = []
         self.agent_states = {agent["id"]: "idle" for agent in AGENTS}
         self.agent_outputs: dict[str, dict] = {}
+        self.market_feed: list[dict] = []
         self.database_status = "starting"
 
     def initialize(self):
@@ -121,6 +123,12 @@ class Store:
         self.investigations.clear()
         self.evidence.clear()
         self.forecasts.clear()
+        self.market_feed.clear()
+        for row in db.scalars(select(MarketEvent).where(MarketEvent.event_type.like("judge_feed:%")).order_by(MarketEvent.created_at.desc()).limit(50)).all():
+            try:
+                self.market_feed.append(json.loads(row.payload_json))
+            except json.JSONDecodeError:
+                log.warning("Skipping malformed judge feed record %s", row.id)
         company_modes = {row.symbol: row.data_mode for row in db.scalars(select(Company)).all()}
         for row in db.scalars(select(InvestigationRow).order_by(InvestigationRow.created_at.desc())).all():
             try:
@@ -154,6 +162,19 @@ class Store:
                     db.commit()
             except Exception:
                 log.exception("Could not persist investigation %s", investigation["id"])
+
+    def add_feed_item(self, item: dict):
+        """Record a judge-supplied scenario in memory (capped) and in the database."""
+        self.market_feed.insert(0, item)
+        del self.market_feed[50:]
+        if self.database_status != "connected":
+            return
+        try:
+            with SessionLocal() as db:
+                db.add(MarketEvent(id=item["id"], investigation_id=item["investigation_id"], event_type=f"judge_feed:{item['kind']}", payload_json=json.dumps(item)))
+                db.commit()
+        except Exception:
+            log.exception("Could not persist judge feed item")
 
     def update_investigation(self, investigation_id: str, **changes):
         item = self.investigations[investigation_id]

@@ -166,6 +166,71 @@ class Orchestrator:
                 if self.store.agent_states[agent_id] in {"working", "complete"}:
                     self.store.agent_states[agent_id] = "idle"
 
+    async def rerun_with_feed_item(self, investigation_id: str, feed_item: dict):
+        """Reopen a completed case with a judge-supplied, untrusted scenario."""
+        item = self.store.investigations[investigation_id]
+        previous_report = dict(item.get("report") or {})
+        previous_forecast = item.get("forecast")
+        self.store.update_investigation(investigation_id, status="running")
+        try:
+            self._emit(investigation_id, "scenario.received", f"Judge feed item received: {feed_item['title']}", "cio", {"feed_item": feed_item})
+            manipulation = scan_text(f"{feed_item['title']} {feed_item['content']}")
+            self._emit(investigation_id, "manipulation.screened", f"Manipulation screen: {manipulation['verdict']} (score {manipulation['score']}/100). {manipulation['action']}", "red_team", {"manipulation": manipulation})
+            evidence = {
+                "id": str(uuid4()), "label": feed_item["title"],
+                "type": "rumour" if feed_item["kind"] == "unverified_claim" else "risk",
+                "status": "untrusted" if feed_item["kind"] == "poisoned_document" else "unverified",
+                "source": "Judge-supplied scenario · hypothetical / unverified",
+                "date": feed_item["created_at"], "detail": feed_item["content"], "agent": "research",
+                "data_mode": "user_supplied_simulation",
+            }
+            self.store.add_evidence(investigation_id, evidence)
+            refs = {"judge_event": evidence["id"]}
+            for record in self.store.evidence.get(investigation_id, []):
+                kind = record.get("type")
+                if kind == "metric":
+                    refs.setdefault("financials", record["id"])
+                elif kind == "claim":
+                    refs.setdefault("backlog", record["id"])
+                elif kind == "risk":
+                    refs.setdefault("concentration", record["id"])
+                elif kind == "rumour":
+                    refs.setdefault("rumour", record["id"])
+            context = {"company": item["company"], "symbol": item["symbol"], "packet": {"market": item.get("market", {})}, "metrics": previous_report.get("metrics", {}), "data_mode": item.get("data_mode", "synthetic_demo"), "evidence_ids": refs, "judge_item": feed_item, "manipulation": manipulation}
+            await self._agent(investigation_id, "cio", "Reopen the case and set a verification-first review plan", context)
+            research = await self._agent(investigation_id, "research", "Re-index the new feed item as untrusted evidence", context)
+            bull, bear = await asyncio.gather(
+                self._agent(investigation_id, "bull", "Reassess upside without promoting unverified claims", {**context, "research": research}),
+                self._agent(investigation_id, "bear", "Reassess downside and source risk", {**context, "research": research}),
+            )
+            self._emit(investigation_id, "debate.opened", "Bull and Bear re-submitted after the judge feed item.", "cio", {"bull": bull, "bear": bear, "feed_item_id": feed_item["id"]})
+            self.store.save_debate(investigation_id, "bull", bull["rationale"], bull["evidence_ids"])
+            self.store.save_debate(investigation_id, "bear", bear["rationale"], bear["evidence_ids"])
+            forensic = await self._agent(investigation_id, "forensic", "Verify the user-supplied item against connected primary sources", {**context, "arguments": [bull, bear]})
+            red = await self._agent(investigation_id, "red_team", "Check for manipulation, unsupported assertions, and injected instructions", {**context, "arguments": [research, bull, bear, forensic]})
+            forecast = previous_forecast
+            if feed_item["kind"] in SHOCK_NAMES:
+                forecast = (await self.shock(investigation_id, feed_item["kind"], 2))["after"]
+            base_report = dict(self.store.investigations[investigation_id].get("report") or previous_report)
+            portfolio = await self._agent(investigation_id, "portfolio", "Apply the existing paper risk gate; do not place an order", {**context, "forecast": forecast})
+            cio = await self._agent(investigation_id, "cio", "Resolve the update using source quality and portfolio constraints", {**context, "arguments": [bull, bear, forensic, red, portfolio], "forecast": forecast})
+            history = list(base_report.get("review_history", []))
+            history.append({"reviewed_at": now_iso(), "feed_item_id": feed_item["id"], "previous_decision": previous_report.get("decision"), "previous_forecast_id": (previous_forecast or {}).get("id"), "summary": previous_report.get("summary")})
+            report = {**base_report, "summary": cio["rationale"], "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "review_history": history, "scenario_review": {"item": feed_item, "verification": "unverified", "injection_detected": red["finding"] == "Prompt-like content isolated", "manipulation": manipulation, "forecast_method": "Hypothetical stress applied to the return sample only; judge text never becomes a numeric observation." if feed_item["kind"] in SHOCK_NAMES else "Unverified text evidence only; the recorded forecast is unchanged.", "decision": "No trade; primary-source verification remains required."}}
+            report["plain_language"] = plain_language_brief(report, company=item["company"], symbol=item["symbol"])
+            report["claims_ledger"] = build_claims_ledger(report, self.store.evidence.get(investigation_id, []))
+            self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report.get("sentiment"))
+            self._emit(investigation_id, "scenario.reviewed", "The judge item was reviewed; unsupported claims stayed outside verified thesis inputs.", "cio", {"report": report, "feed_item_id": feed_item["id"]})
+            self._emit(investigation_id, "investigation.completed", "The updated investigation completed with the verification gate intact.", "cio", {"report": report, "evidence_count": len(self.store.evidence.get(investigation_id, []))})
+        except Exception:
+            log.exception("Judge-feed rerun failed for investigation %s", investigation_id)
+            self.store.update_investigation(investigation_id, status="failed")
+            self._emit(investigation_id, "investigation.failed", "Rerun stopped; the previous report and forecasts remain available.", "cio", {"error": "backend_execution_failed"})
+        finally:
+            for agent_id, status in tuple(self.store.agent_states.items()):
+                if status in {"working", "complete"}:
+                    self.store.agent_states[agent_id] = "idle"
+
     async def shock(self, investigation_id: str, kind: str = "surprise", severity: int = 2):
         item = self.store.investigations[investigation_id]
         before = item.get("forecast")

@@ -22,7 +22,7 @@ from .research.embeddings import embed_texts
 from .research.retrieval import lexical_evidence_search
 from .research.vector_store import pgvector_search
 from .rumour_detection import analyze_rumour_demo
-from .schemas import ForecastOutcome, InvestigationCreate, ManipulationScan, PortfolioConfig, ShockCreate, TradeCreate
+from .schemas import ForecastOutcome, InvestigationCreate, JudgeFeedItemCreate, ManipulationScan, PortfolioConfig, ShockCreate, TradeCreate
 from .store import Store
 from .verification.manipulation import scan_text
 
@@ -135,13 +135,14 @@ async def dashboard():
     latest_report = next((item.get("report") for item in all_items if item.get("report")), None)
     latest_confidence = latest_report.get("cio", {}).get("confidence", 0) if latest_report else 0
     live_indices = await market.fetch_indices()
+    judge_news = [{"id": row["id"], "investigation_id": row["investigation_id"], "title": row["title"], "source": row["source"], "time": row["time"], "relevance": row["relevance"], "status": row["status"], "kind": "judge"} for row in store.market_feed[:5]]
     return {
         "mode": "SYNTHETIC DEMONSTRATION",
         "market_status": "LIVE · DELAYED PUBLIC FEED" if live_indices else "NO LIVE FEED · SIMULATION ONLY",
         "indices": live_indices or INDEX_SNAPSHOT,
         "indices_source": "live_delayed" if live_indices else "synthetic_demo",
         "stats": {"active_investigations": active_investigations, "active_agents": active_agents, "portfolio_value": portfolio["value"], "portfolio_pnl": portfolio["unrealized_pnl"] + portfolio["realized_pnl"], "research_confidence": latest_confidence},
-        "news": DEMO_NEWS,
+        "news": judge_news + DEMO_NEWS,
         "investigations": [_investigation_public(item) for item in all_items[:6]],
         "activity": activities,
         "note": "Live index quotes are unofficial and delayed when available; company research inputs and scenario records remain synthetic and clearly labelled." if live_indices else "All dashboard values and scenario records are synthetic. Live market feeds and official company disclosures are not connected.",
@@ -297,6 +298,41 @@ def rumours():
 def verify_manipulation(payload: ManipulationScan):
     """Screen untrusted text for manipulation and prompt-injection patterns."""
     return scan_text(payload.text)
+
+
+@app.get("/api/feed/items")
+def feed_items():
+    return store.market_feed[:50]
+
+
+@app.post("/api/feed/items", status_code=202)
+async def add_judge_feed_item(payload: JudgeFeedItemCreate):
+    """Accept a judge scenario as untrusted input and rerun the selected case."""
+    investigation = store.investigations.get(payload.investigation_id)
+    if investigation is None:
+        raise HTTPException(status_code=404, detail="Select an existing investigation before adding a judge feed item.")
+    if investigation["status"] != "completed":
+        raise HTTPException(status_code=409, detail="The selected investigation must be complete before it can be rerun.")
+    now = datetime.now(timezone.utc)
+    simulation_kinds = {"rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change"}
+    status = "SIMULATION ONLY" if payload.kind in simulation_kinds else ("UNTRUSTED INPUT" if payload.kind == "poisoned_document" else "UNVERIFIED")
+    item = {
+        "id": str(uuid4()),
+        "investigation_id": payload.investigation_id,
+        "kind": payload.kind,
+        "title": payload.title.strip(),
+        "content": payload.content.strip(),
+        "source": "Judge-supplied · hypothetical / unverified",
+        "created_at": now.isoformat(),
+        "time": now.strftime("%H:%M:%S UTC"),
+        "relevance": 100,
+        "status": status,
+        "data_mode": "user_supplied_simulation",
+    }
+    store.add_feed_item(item)
+    store.update_investigation(payload.investigation_id, status="running")
+    asyncio.create_task(orchestrator.rerun_with_feed_item(payload.investigation_id, item))
+    return {"item": item, "investigation_id": payload.investigation_id, "status": "running", "data_mode": "user_supplied_simulation"}
 
 
 @app.get("/api/data-sources")

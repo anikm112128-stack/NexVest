@@ -33,3 +33,10 @@ class ForecastOutcome(BaseModel):
 
 class ManipulationScan(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
+
+
+class JudgeFeedItemCreate(BaseModel):
+    investigation_id: str = Field(min_length=1, max_length=36)
+    kind: Literal["rbi_rate_hike", "crude_spike", "earnings_miss", "market_drawdown", "regulatory_change", "unverified_claim", "poisoned_document"]
+    title: str = Field(min_length=3, max_length=160)
+    content: str = Field(min_length=10, max_length=5000)
