@@ -70,7 +70,7 @@ SQLite is the default store; any SQLAlchemy URL (PostgreSQL + pgvector) works.
 
 ## Run locally
 
-Requires Node 20+ and Python 3.11+.
+Requires Node 22+ (CI runs Node 24) and Python 3.11+.
 
 ```powershell
 cd backend
