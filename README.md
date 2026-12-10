@@ -361,6 +361,20 @@ Before any production use, add authenticated access controls, licensed and monit
 
 Focused contributions are welcome. Please preserve the explicit distinction between synthetic, historical-snapshot, and live-provider data. Changes to agent contracts, forecasting, source handling, or portfolio rules should include appropriate tests and documentation. Record new environment variables and external-service requirements in the documentation.
 
+## Meet HackHolics
+
+NexVest is built by **HackHolics**.
+
+| Team member | GitHub |
+|---|---|
+| Ram Rounak Mukherjee | [@ramrounakmukherjee-blip](https://github.com/ramrounakmukherjee-blip) |
+| Atreyee Mondal | [@atreyee09mondal-dot](https://github.com/atreyee09mondal-dot) |
+| Anik Mitra | [@anikm112128-stack](https://github.com/anikm112128-stack) |
+| Agniv Roy | [@sfgh](https://github.com/sfgh) |
+| Satta Roy | [@sattaroy](https://github.com/sattaroy) |
+
 ## License and attribution
 
-No project license is declared in this repository, so do not assume the NexVest source is available for unrestricted reuse. The historical market sample has its own CC BY 4.0 license and attribution; see backend/app/data_sources/market_training/ATTRIBUTION.md. Dataset licensing does not grant a license to the entire NexVest repository.
+NexVest is released under the **MIT License**. See the [LICENSE](LICENSE) file for the full text.
+
+The historical market sample has its own **CC BY 4.0** license and attribution; see `backend/app/data_sources/market_training/ATTRIBUTION.md`. The dataset's license is separate from the MIT license covering the NexVest project.
