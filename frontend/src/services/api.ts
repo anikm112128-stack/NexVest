@@ -1,4 +1,4 @@
-import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, ManipulationScanResult, Portfolio, RumourData, ShockResult } from '../types'
+import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, JudgeFeedInput, JudgeFeedItem, JudgeFeedResult, ManipulationScanResult, Portfolio, RumourData, ShockResult } from '../types'
 
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
@@ -28,6 +28,8 @@ export const api = {
   shock: (kind: string, investigation_id?: string, severity = 2) => json<ShockResult>('/api/market-shock', { method: 'POST', body: JSON.stringify({ kind, investigation_id, severity }) }),
   rumours: () => json<RumourData>('/api/rumours'),
   scanManipulation: (text: string) => json<ManipulationScanResult>('/api/verify/manipulation', { method: 'POST', body: JSON.stringify({ text }) }),
+  feedItems: () => json<JudgeFeedItem[]>('/api/feed/items'),
+  addFeedItem: (payload: JudgeFeedInput) => json<JudgeFeedResult>('/api/feed/items', { method: 'POST', body: JSON.stringify(payload) }),
 }
 
 export const wsUrl = (id: string) => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/investigations/${id}`

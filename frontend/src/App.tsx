@@ -3,7 +3,7 @@ import { MotionConfig, motion } from 'framer-motion'
 import { ArrowRight, Check, ChevronRight, CircleAlert, Play, Presentation, X } from 'lucide-react'
 import { Sidebar, type PageId } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
-import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from './types'
+import type { Activity as ActivityItem, Agent, Dashboard, Evidence, Forecast, Health, Investigation, JudgeFeedInput, JudgeFeedItem, Portfolio, RumourData, ShockResult } from './types'
 import { api, wsUrl } from './services/api'
 import { DashboardPage } from './pages/DashboardPage'
 import { InvestigationsPage } from './pages/InvestigationsPage'
@@ -44,6 +44,8 @@ export default function App() {
   const [configBusy, setConfigBusy] = useState(false)
   const [shockBusy, setShockBusy] = useState(false)
   const [shockResult, setShockResult] = useState<ShockResult>()
+  const [feedItems, setFeedItems] = useState<JudgeFeedItem[]>([])
+  const [feedBusy, setFeedBusy] = useState(false)
   const [toast, setToast] = useState<string>()
   const [presentation, setPresentation] = useState(false)
   const [presentationStep, setPresentationStep] = useState(0)
@@ -57,7 +59,7 @@ export default function App() {
 
   const refresh = useCallback(async (initial = false) => {
     if (initial) setLoading(true)
-    const [h, d, a, i, f, p, r] = await Promise.allSettled([api.health(), api.dashboard(), api.agents(), api.investigations(), api.forecasts(), api.portfolio(), api.rumours()])
+    const [h, d, a, i, f, p, r, n] = await Promise.allSettled([api.health(), api.dashboard(), api.agents(), api.investigations(), api.forecasts(), api.portfolio(), api.rumours(), api.feedItems()])
     if (h.status === 'fulfilled') setHealth(h.value); else setHealth(null)
     if (d.status === 'fulfilled') setDashboard(d.value)
     if (a.status === 'fulfilled') setAgents(a.value)
@@ -65,6 +67,7 @@ export default function App() {
     if (f.status === 'fulfilled') setForecasts(f.value)
     if (p.status === 'fulfilled') setPortfolio(p.value)
     if (r.status === 'fulfilled') setRumours(r.value)
+    if (n.status === 'fulfilled') setFeedItems(n.value)
     if (i.status === 'fulfilled' && i.value.length && !selectedIdRef.current) setSelectedId(i.value[0].id)
     setLoading(false)
   }, [])
@@ -169,6 +172,17 @@ export default function App() {
     finally { setConfigBusy(false) }
   }
 
+  const submitFeed = async (draft: Omit<JudgeFeedInput, 'investigation_id'>) => {
+    if (!selected) { setToast('Select a completed investigation before adding a judge item.'); return }
+    setFeedBusy(true)
+    try {
+      await api.addFeedItem({ ...draft, investigation_id: selected.id })
+      setToast('Judge item queued. The backend is reopening the case and will stream its review.')
+      void refresh(false)
+    } catch (error) { setToast(error instanceof Error ? error.message : 'Could not add the judge feed item.') }
+    finally { setFeedBusy(false) }
+  }
+
   const resolveForecast = async (id: string, outcome: 'up' | 'range' | 'down') => {
     try { await api.resolveForecast(id, outcome); setToast('Demo outcome recorded; the Brier score is attached to this forecast.'); void refresh(false) }
     catch (error) { setToast(error instanceof Error ? error.message : 'Could not record the forecast outcome.') }
@@ -203,7 +217,7 @@ export default function App() {
         {page === 'evidence' && <EvidencePage evidence={currentEvidence} selected={selected} />}
         {page === 'rumours' && <RumourPage data={rumours} loading={!rumours} />}
         {page === 'court' && <PredictionCourtPage forecasts={forecasts} onResolve={resolveForecast} />}
-        {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={(kind, severity) => void doShock(kind, severity)} busy={shockBusy} />}
+        {page === 'market' && <MarketPage selected={selected} result={shockResult} onShock={(kind, severity) => void doShock(kind, severity)} busy={shockBusy} feedItems={feedItems} onFeedSubmit={draft => void submitFeed(draft)} feedBusy={feedBusy} />}
         {page === 'portfolio' && <PortfolioPage portfolio={portfolio} selected={selected} onTrade={(side, qty) => void doTrade(side, qty)} busy={tradeBusy} />}
         {page === 'settings' && <SettingsPage health={health} portfolio={portfolio} onSave={payload => void saveConfig(payload)} busy={configBusy} />}
       </motion.main><footer className="app-footer"><span><span className="status-led amber-led" />{dashboard?.indices_source === 'live_delayed' ? 'DELAYED PUBLIC MARKET DATA · RESEARCH INPUTS LABELLED' : 'SYNTHETIC DEMO DATA · NO LIVE NSE/BSE FEED'}</span><span>Evidence-led research terminal <i>·</i> Paper trading only</span></footer>

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowDownRight, ChevronRight, FileSearch, Info, Landmark, Radio, RefreshCw, Scale, Sparkles, TrendingDown, Zap } from 'lucide-react'
-import type { Investigation, ShockResult } from './types'
+import type { Investigation, JudgeFeedInput, JudgeFeedItem, ShockResult } from './types'
 import { DemoTag } from './components/Widgets'
+import { JudgeFeedPanel } from './components/JudgeFeedPanel'
 
 const shockOptions = [
   { id: 'rbi_rate_hike', title: 'RBI rate hike', sub: 'Unexpected policy tightening', icon: Landmark },
@@ -16,7 +17,7 @@ const severityOptions = [
   { value: 3, label: 'Severe' },
 ]
 
-export function MarketPage({ selected, result, onShock, busy }: { selected?: Investigation; result?: ShockResult; onShock: (kind: string, severity?: number) => void; busy: boolean }) {
+export function MarketPage({ selected, result, onShock, busy, feedItems = [], onFeedSubmit, feedBusy = false }: { selected?: Investigation; result?: ShockResult; onShock: (kind: string, severity?: number) => void; busy: boolean; feedItems?: JudgeFeedItem[]; onFeedSubmit: (draft: Omit<JudgeFeedInput, 'investigation_id'>) => void; feedBusy?: boolean }) {
   const [severity, setSeverity] = useState(2)
   const canRun = Boolean(selected?.forecast) && selected?.status === 'completed'
   return <div className="page-shell">
@@ -63,6 +64,7 @@ export function MarketPage({ selected, result, onShock, busy }: { selected?: Inv
         <div className="provider-footnote">Portfolio impact uses historical value-at-risk on the disclosed return sample and current paper exposure - not a live risk model.</div>
       </section>
     </div>
+    <JudgeFeedPanel items={feedItems} selected={selected} onSubmit={onFeedSubmit} busy={feedBusy} />
   </div>
 }
 

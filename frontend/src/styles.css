@@ -2603,4 +2603,36 @@ body {
 h1, h2, h3, h4 { text-wrap: balance; }
 p { text-wrap: pretty; }
 
+/* ==========================================================================
+   Judge feed · live rerun
+   ========================================================================== */
+
+.judge-feed-panel { margin-top: 12px; }
+.judge-feed-examples { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+.judge-feed-examples > span { color: var(--faint); font: 9px var(--mono); letter-spacing: .08em; margin-right: 4px; }
+.judge-feed-examples button { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 10px; }
+.judge-feed-examples button:hover:not(:disabled) { border-color: var(--accent-line); color: var(--accent); background: var(--accent-tint); }
+.judge-feed-form { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 10px 12px; padding: 13px 16px; }
+.judge-feed-form label { display: grid; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 500; }
+.judge-feed-form input, .judge-feed-form select, .judge-feed-form textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 11.5px; }
+.judge-feed-form input:focus, .judge-feed-form select:focus, .judge-feed-form textarea:focus { border-color: var(--accent-line); outline: none; box-shadow: 0 0 0 2px rgba(6, 95, 70, .1); }
+.judge-content-field { grid-column: 1 / -1; }
+.judge-feed-form textarea { resize: vertical; line-height: 1.55; }
+.judge-feed-form small { color: var(--faint); font-size: 9px; }
+.judge-feed-submit { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.judge-feed-submit > span { display: flex; align-items: center; gap: 5px; color: var(--warning); font-size: 10px; }
+.judge-feed-disabled { grid-column: 1 / -1; color: var(--faint); font-size: 10px; }
+.judge-feed-records { border-top: 1px solid var(--line-soft); padding: 10px 16px 14px; }
+.judge-feed-records-head { display: flex; justify-content: space-between; color: var(--text-soft); font-size: 11px; margin-bottom: 7px; }
+.judge-feed-records-head small { color: var(--faint); font: 9px var(--mono); }
+.judge-feed-record { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.judge-record-icon { width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); background: var(--surface-soft); }
+.judge-feed-record > div { flex: 1; min-width: 0; }
+.judge-feed-record b { font-size: 11px; }
+.judge-feed-record p { margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.judge-feed-record small { color: var(--faint); font-size: 9px; }
+.judge-feed-empty { color: var(--faint); font-size: 10px; }
+@media (max-width: 680px) { .judge-feed-form { grid-template-columns: 1fr; } }
+
+
 
