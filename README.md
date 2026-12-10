@@ -30,6 +30,14 @@ and hard to fool.**
    value-at-risk estimate.
 7. **Explains it simply.** A first-time investor brief translates the result,
    defines every technical term it uses, and reports its own readability.
+8. **Takes judge input live.** A judge can inject a scenario - a hypothetical
+   shock, an unverified fraud claim, or a poisoned document - and the case is
+   reopened: the text is screened, recorded as untrusted evidence, and reviewed
+   by the agents. Prompt-like instructions are isolated, never obeyed.
+9. **Audits itself.** A handbook audit checks agent coverage, policy traces,
+   evidence traceability, source provenance, red-team review, forecast
+   integrity, the paper-portfolio boundary and plain-language limits - grouped
+   by review category and never collapsed into a made-up score.
 
 ## Honest by design
 
@@ -48,7 +56,7 @@ and hard to fool.**
 backend/
   app/
     main.py            FastAPI routes, streaming, request guards
-    orchestration.py   multi-agent workflow, shock rounds
+    orchestration.py   multi-agent workflow, shock rounds, judge reruns
     forecasting.py     empirical scenario probabilities
     explain.py         first-time investor brief
     scenario.py        shock impact briefs
@@ -57,11 +65,12 @@ backend/
     research/          claims ledger, price metrics, retrieval, embeddings
     verification/      manipulation screen, claim classification
     portfolio/         risk limits, historical VaR
+    agents/            registry, provider, handbook policy + audit
   tests/               end-to-end workflow tests (unittest)
 frontend/
   src/
-    pages.tsx          dashboard, investigations, evidence, forecast pages
-    MarketPage.tsx     surprise shock round
+    pages/             dashboard, investigations, intelligence, settings
+    MarketPage.tsx     surprise shock round + judge feed
     PortfolioPage.tsx  paper portfolio and order ticket
     components/        agent network, evidence graph, claims, scanner, brief
 ```
@@ -106,7 +115,12 @@ Backend environment variables (see `backend/.env.example`):
 | `MARKET_HTTP_TIMEOUT` | `6` | seconds per upstream request |
 | `MARKET_CACHE_TTL` | `30` | quote cache seconds |
 | `FRONTEND_ORIGINS` | localhost 5173/5174 | CORS + WebSocket origins |
+| `AGENT_STEP_DELAY_SECONDS` | `0.28` | pause between agent stages (`0` for fastest) |
+| `FRONTEND_DIST_DIR` | unset | serve a built SPA from FastAPI (single container) |
 | `VECTOR_SEARCH_ENABLED` | `false` | pgvector evidence retrieval |
+
+The frontend reads `VITE_API_URL` at build time: leave it empty to use the Vite
+proxy, or set it to an absolute backend URL when deploying the two separately.
 
 API keys are read on the backend only and are never sent to the browser.
 
@@ -122,12 +136,28 @@ API keys are read on the backend only and are never sent to the browser.
 | POST | `/api/investigations` | start a research case |
 | GET | `/api/investigations/{id}/claims` | claims ledger |
 | GET | `/api/investigations/{id}/plain-language` | investor brief |
+| GET | `/api/investigations/{id}/audit` | handbook compliance checks |
+| GET / POST | `/api/feed/items` | judge feed: read / submit a scenario and rerun |
 | POST | `/api/market-shock` | named or surprise shock round |
 | POST | `/api/verify/manipulation` | screen untrusted text |
 | POST | `/api/portfolio/risk-check` | dry-run the trade risk checks |
 | POST | `/api/portfolio/trades` | execute a paper trade |
 
 FastAPI's interactive docs are at `/docs` when the backend is running.
+
+## Deploy
+
+The included `Dockerfile` builds the frontend and serves it from FastAPI in one
+container (set `FRONTEND_DIST_DIR`; the image does this for you):
+
+```powershell
+docker build -t nexvest .
+docker run -p 10000:10000 nexvest
+```
+
+`render.yaml` describes the same service for Render (Docker runtime, health
+check on `/api/health`). For a split deployment, host the frontend separately and
+set `VITE_API_URL` to the backend URL at build time.
 
 ## Tests
 
@@ -137,9 +167,10 @@ cd backend
 ```
 
 The suite drives the full demo workflow, a live-symbol workflow with a mocked
-quote, forecasting and VaR maths, the manipulation firewall, the claims ledger,
-the drawdown gate and the request guards. The frontend build runs TypeScript in
-strict mode: `npm run build`.
+quote, a judge-feed rerun with a poisoned document, forecasting and VaR maths,
+the manipulation firewall, the claims ledger, the handbook audit, the drawdown
+gate and the request guards. The frontend is checked with TypeScript in strict
+mode (`npm run build`) and Vitest (`pnpm test`).
 
 CI (`.github/workflows/ci.yml`) runs both on every push.
 
@@ -161,3 +192,11 @@ disclosed sample - they are not promises about the future. See
 
 Fonts: Fraunces, Source Sans 3 and IBM Plex Mono, self-hosted under the SIL Open
 Font License.
+
+## AI assistance
+
+Parts of this codebase were written with AI coding assistance, and every change
+was reviewed, run and tested (backend unit tests, frontend Vitest suite, strict
+TypeScript build, Lighthouse) before submission. Research outputs, prices and
+judge scenarios are clearly labelled as synthetic, delayed or untrusted - the
+system never presents generated text as a verified market fact.
