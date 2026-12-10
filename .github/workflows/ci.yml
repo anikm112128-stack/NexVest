@@ -20,7 +20,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
-      - run: python -m unittest tests.test_primary_flows -v
+      - run: python -m unittest discover -s tests -v
 
   frontend:
     name: Frontend build
