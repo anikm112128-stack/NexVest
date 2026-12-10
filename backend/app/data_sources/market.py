@@ -13,6 +13,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any
 
 import httpx
@@ -33,6 +34,7 @@ PROVENANCE = "Unofficial delayed public data · Yahoo Finance · not an NSE/BSE 
 
 _cache: dict[str, tuple[float, Any]] = {}
 _locks: dict[str, asyncio.Lock] = {}
+MAX_CACHE_ENTRIES = 512
 _last_success: str | None = None
 _last_error: str | None = None
 _live_symbols_seen: set[str] = set()
@@ -59,6 +61,19 @@ def _cache_get(key: str, ttl: int) -> Any | None:
 
 def _cache_put(key: str, value: Any) -> None:
     _cache[key] = (time.monotonic(), value)
+    if len(_cache) > MAX_CACHE_ENTRIES:
+        _prune_cache()
+
+
+def _prune_cache() -> None:
+    """Drop expired entries (and idle locks) so a long session stays bounded."""
+    now = time.monotonic()
+    max_age = MARKET_CACHE_TTL * 10  # the longest per-key TTL in this module
+    for key in [key for key, (stamp, _) in _cache.items() if now - stamp > max_age]:
+        _cache.pop(key, None)
+    for key, lock in list(_locks.items()):
+        if key not in _cache and not lock.locked():
+            _locks.pop(key, None)
 
 
 async def _get_json(url: str, params: dict) -> dict:
@@ -86,7 +101,14 @@ async def _cached(key: str, ttl: int, loader):
 
 def _closes(result: dict) -> list[float]:
     quote = (result.get("indicators") or {}).get("quote") or [{}]
-    return [round(float(value), 4) for value in (quote[0].get("close") or []) if value is not None]
+    closes = []
+    for value in quote[0].get("close") or []:
+        if value is None:
+            continue
+        price = float(value)
+        if isfinite(price):
+            closes.append(round(price, 4))
+    return closes
 
 
 async def fetch_chart(symbol: str, range_: str = "1d", interval: str = "1d") -> dict | None:
@@ -107,7 +129,7 @@ async def fetch_chart(symbol: str, range_: str = "1d", interval: str = "1d") -> 
             price = meta.get("regularMarketPrice")
             if price is None and history:
                 price = history[-1]
-            if price is None:
+            if price is None or not isfinite(float(price)):
                 return None
             previous = meta.get("chartPreviousClose") or meta.get("previousClose")
             if range_ != "1d" and len(history) >= 2:
@@ -137,6 +159,7 @@ async def fetch_chart(symbol: str, range_: str = "1d", interval: str = "1d") -> 
     value = await _cached(f"chart:{symbol}:{range_}:{interval}", MARKET_CACHE_TTL, load)
     if value:
         _last_success = datetime.now(timezone.utc).isoformat()
+        _last_error = None
         _live_symbols_seen.add(value["symbol"])
     return value
 
