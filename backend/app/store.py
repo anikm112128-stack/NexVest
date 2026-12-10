@@ -15,25 +15,15 @@ from .models import (
     Claim,
     Company,
     Debate,
-    Holding,
-    MarketEvent,
-    PortfolioMark,
-    Transaction,
-)
-from .models import (
     Evidence as EvidenceRow,
-)
-from .models import (
     Forecast as ForecastRow,
-)
-from .models import (
+    Holding,
     Investigation as InvestigationRow,
-)
-from .models import (
+    MarketEvent,
     Portfolio as PortfolioRow,
-)
-from .models import (
+    PortfolioMark,
     Source as SourceRow,
+    Transaction,
 )
 from .portfolio.risk import assess_buy, current_drawdown_pct, suggested_order_value
 from .verification.checker import classify_demo_claim
