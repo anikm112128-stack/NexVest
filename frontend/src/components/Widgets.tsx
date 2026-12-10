@@ -18,7 +18,7 @@ export const number = (n: number, digits = 2) => formatWith(numberFormats, {}, d
 export function Sparkline({ values, positive = true }: { values: number[]; positive?: boolean }) {
   const data = values.map((value, idx) => ({ idx, value }))
   const color = positive ? 'var(--positive)' : 'var(--negative)'
-  return <div className="sparkline"><ResponsiveContainer width="100%" height="100%"><LineChart data={data}><Tooltip content={() => null} /><Line type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
+  return <div className="sparkline" role="img" aria-label={`${data.length}-point price sparkline, ${positive ? 'up' : 'down'} over the window`}><ResponsiveContainer width="100%" height="100%"><LineChart data={data} accessibilityLayer><Tooltip content={() => null} /><Line type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
 }
 export function Change({ value, suffix = '%' }: { value: number; suffix?: string }) {
   const Icon = value > 0 ? ArrowUpRight : value < 0 ? ArrowDownRight : Minus

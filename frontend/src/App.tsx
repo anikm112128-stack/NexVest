@@ -190,9 +190,10 @@ export default function App() {
   const currentEvidence = evidence
 
   return <MotionConfig reducedMotion="user"><div className={`app-root ${collapsed ? 'app-collapsed' : ''}`}>
+    <a className="skip-link" href="#main-content">Skip to main content</a>
     <Sidebar page={page} setPage={setRoute} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
     <div className="main-stage"><Topbar backend={backendConnected ? 'connected' : 'offline'} marketLive={dashboard?.indices_source === 'live_delayed'} events={socketEvents} onSearch={onSearch} onPresent={runPresenter} onMenu={() => setMobileOpen(true)} notifications={socketEvents.length ? Math.min(socketEvents.length, 9) : 0} />
-      <motion.main key={page} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
+      <motion.main key={page} id="main-content" tabIndex={-1} className="page-transition" aria-label={pageTitles[page]} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18, ease: 'easeOut' }}>
         {page === 'command' && <DashboardPage dashboard={dashboard} investigations={investigations} selectedId={selectedId} onSelect={id => { selectInvestigation(id); setPage('investigations') }} onStart={() => void startInvestigation()} loading={loading} onNavigate={setPage} startBusy={startBusy} />}
         {page === 'investigations' && <InvestigationsPage investigations={investigations} selected={selected} evidence={currentEvidence} connected={streamState === 'connected'} onStart={symbol => void startInvestigation(symbol)} onSelect={selectInvestigation} startBusy={startBusy} loading={loading} />}
         {page === 'agents' && <AgentNetworkPage agents={agents} events={currentEvents} connected={streamState === 'connected'} />}
