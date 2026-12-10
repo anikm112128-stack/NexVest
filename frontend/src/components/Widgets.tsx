@@ -1,12 +1,13 @@
-import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 
 export const inr = (n: number, digits = 2) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n)
 export const number = (n: number, digits = 2) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n)
 export function Sparkline({ values, positive = true }: { values: number[]; positive?: boolean }) {
-  const data = values.map((value, idx) => ({ idx, value }))
-  const color = positive ? 'var(--green)' : 'var(--red)'
-  return <div className="sparkline"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data}><defs><linearGradient id={`fill-${positive ? 'green' : 'red'}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity={.22} /><stop offset="100%" stopColor={color} stopOpacity={0} /></linearGradient></defs><Tooltip content={() => null} /><Area type="monotone" dataKey="value" stroke={color} strokeWidth={1.5} fill={`url(#fill-${positive ? 'green' : 'red'})`} isAnimationActive={false} /></AreaChart></ResponsiveContainer></div>
+  const finite = values.filter(Number.isFinite)
+  const min = Math.min(...finite)
+  const span = Math.max(...finite) - min || 1
+  const points = finite.map((value, index) => `${finite.length < 2 ? 50 : (index / (finite.length - 1)) * 100},${26 - ((value - min) / span) * 22}`).join(' ')
+  return <div className={`sparkline ${positive ? 'sparkline-positive' : 'sparkline-negative'}`} aria-hidden="true"><svg viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points={points || '0,15 100,15'} fill="none" stroke="currentColor" strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg></div>
 }
 export function Change({ value, suffix = '%' }: { value: number; suffix?: string }) {
   const Icon = value > 0 ? ArrowUpRight : value < 0 ? ArrowDownRight : Minus

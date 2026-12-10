@@ -15,7 +15,14 @@ def upsert_evidence_vector(session: Session, evidence_id: str, vector: list[floa
 
 def pgvector_search(session: Session, vector: list[float], limit: int = 8, investigation_id: str | None = None) -> list[dict]:
     statement = (
-        select(EvidenceRow, SourceRow.label, EvidenceEmbedding.embedding.cosine_distance(vector).label("distance"))
+        select(
+            EvidenceRow,
+            SourceRow.label,
+            SourceRow.source_date,
+            SourceRow.source_url,
+            SourceRow.provenance,
+            EvidenceEmbedding.embedding.cosine_distance(vector).label("distance"),
+        )
         .join(EvidenceEmbedding, EvidenceEmbedding.evidence_id == EvidenceRow.id)
         .outerjoin(SourceRow, SourceRow.id == EvidenceRow.source_id)
         .order_by(EvidenceEmbedding.embedding.cosine_distance(vector))
@@ -24,6 +31,19 @@ def pgvector_search(session: Session, vector: list[float], limit: int = 8, inves
     if investigation_id:
         statement = statement.where(EvidenceRow.investigation_id == investigation_id)
     return [
-        {"id": evidence.id, "label": evidence.label, "type": evidence.evidence_type, "status": evidence.verification_status, "source": source or "Source unavailable", "detail": evidence.detail, "agent": evidence.agent_id, "similarity": round(1 - float(distance), 4)}
-        for evidence, source, distance in session.execute(statement).all()
+        {
+            "id": evidence.id,
+            "label": evidence.label,
+            "type": evidence.evidence_type,
+            "status": evidence.verification_status,
+            "source": source or "Source unavailable",
+            "date": source_date or "Unknown",
+            "source_url": source_url,
+            "data_mode": provenance or "unknown",
+            "metric_value": evidence.metric_value,
+            "detail": evidence.detail,
+            "agent": evidence.agent_id,
+            "similarity": round(1 - float(distance), 4),
+        }
+        for evidence, source, source_date, source_url, provenance, distance in session.execute(statement).all()
     ]

@@ -1,4 +1,10 @@
+import os
 import unittest
+
+# Test configuration must be set before importing Store/Orchestrator, which create
+# the module-level SQLAlchemy engine during import.
+os.environ["DATABASE_URL"] = "sqlite:///./nexvest_test.db"
+os.environ["AI_PROVIDER"] = "demo"
 
 from app.orchestration import Orchestrator
 from app.store import EventBus, MAX_EVENT_HISTORY

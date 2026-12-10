@@ -1,0 +1,126 @@
+{
+  "model": "nse_pit_multinomial_logit_v1",
+  "target": "20-session total-return outcome: below -5%, within \u00b15%, or above +5%",
+  "classes": [
+    "down_5",
+    "range_5",
+    "up_5"
+  ],
+  "features": [
+    "return_1d",
+    "return_5d",
+    "return_20d",
+    "return_60d",
+    "volatility_20d",
+    "volatility_60d",
+    "drawdown_60d"
+  ],
+  "horizon_sessions": 20,
+  "return_band_pct": 5.0,
+  "regularization": 0.01,
+  "fit_method": "multinomial logistic regression \u00b7 NumPy full-batch gradient descent",
+  "training_sample_count": 70433,
+  "training_ticker_count": 99,
+  "sampling_stride_sessions": 5,
+  "training_first_issue_date": "2010-09-02",
+  "training_last_issue_date": "2026-05-12",
+  "training_last_outcome_date": "2026-06-10",
+  "dataset_last_observation": "2026-06-10",
+  "data_stale_after_days": 10,
+  "training_class_frequencies": {
+    "down_5": 0.260219,
+    "range_5": 0.426561,
+    "up_5": 0.31322
+  },
+  "chronological_evaluation": {
+    "development_outcome_through": "2022-12-31",
+    "test_issue_from": "2023-01-01",
+    "test_issue_to": "2026-05-12",
+    "test_metrics": {
+      "samples": 13979,
+      "accuracy": 0.467702,
+      "baseline_accuracy": 0.46205,
+      "brier": 0.626984,
+      "baseline_brier": 0.642702,
+      "log_loss": 1.041902
+    },
+    "validation_regularization_brier": {
+      "0.01": 0.640719,
+      "0.1": 0.641132,
+      "1.0": 0.64526
+    },
+    "leakage_controls": [
+      "All features use prices dated at or before the forecast issue date.",
+      "Labels use the next 20 observed sessions and must finish inside their chronological split.",
+      "2023 onward outcomes were excluded from regularization selection and evaluation-model fitting.",
+      "Means, scales, and model coefficients for the test score were fitted on development data only.",
+      "Samples are spaced five sessions apart, but 20-session outcomes still overlap and are not independent."
+    ]
+  },
+  "probabilities_calibrated": false,
+  "source": "Finance-broski point-in-time NSE/BSE sample \u00b7 CC BY 4.0",
+  "source_url": "https://github.com/Finance-broski/pit-data-sample",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "artifact_note": "Deployment coefficients are refit on all sample labels after the out-of-sample score is measured. Forecast use is gated on data freshness.",
+  "feature_mean": [
+    0.0005677214090396945,
+    0.002041303308585663,
+    0.008240145908815303,
+    0.02503910273488347,
+    0.02326679185065735,
+    0.02408923429205467,
+    -0.11050291839366042
+  ],
+  "feature_scale": [
+    0.025869647321165187,
+    0.06094057056301128,
+    0.123829920523354,
+    0.21462013820384657,
+    0.012385260889527126,
+    0.010664566233234595,
+    0.10140243290678445
+  ],
+  "weights": [
+    [
+      -0.22646609470329188,
+      0.25706749869848056,
+      -0.030601403995188684
+    ],
+    [
+      -0.0017213891273959725,
+      -0.021917649653513605,
+      0.023639038780909564
+    ],
+    [
+      0.011746713812191575,
+      -0.011509480688752158,
+      -0.00023723312343941678
+    ],
+    [
+      0.03413755355897109,
+      -0.027634654897713724,
+      -0.00650289866125737
+    ],
+    [
+      -0.03621503602184447,
+      0.00787799168970689,
+      0.02833704433213758
+    ],
+    [
+      0.05632576094742507,
+      -0.05626226449272457,
+      -6.34964547005186e-05
+    ],
+    [
+      0.12577024770379336,
+      -0.19496406521469237,
+      0.06919381751089898
+    ],
+    [
+      -0.001002585783525411,
+      0.06977939393246627,
+      -0.0687768081489409
+    ]
+  ]
+}

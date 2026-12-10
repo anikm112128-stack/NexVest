@@ -1,16 +1,20 @@
 import unittest
 
-from app.forecasting import SYNTHETIC_RETURNS, compute_forecast
+from app.forecasting import HORIZON, NIFTY_RETURNS, SYNTHETIC_RETURNS, compute_forecast
 
 
 class ForecastingTests(unittest.TestCase):
     def test_probabilities_are_valid_and_sum_to_one(self):
         forecast = compute_forecast("SIM:NVST", "case-1")
         probabilities = forecast["probabilities"]
+        benchmark_probabilities = forecast["benchmark_probabilities"]
 
         self.assertEqual(forecast["data_mode"], "synthetic_demo")
-        self.assertEqual(forecast["sample_size"], len(SYNTHETIC_RETURNS) - 20 + 1)
+        self.assertEqual(forecast["sample_size"], len(SYNTHETIC_RETURNS) - HORIZON + 1)
+        self.assertEqual(len(SYNTHETIC_RETURNS), len(NIFTY_RETURNS))
         self.assertAlmostEqual(sum(probabilities.values()), 1.0)
+        self.assertAlmostEqual(sum(benchmark_probabilities.values()), 1.0)
+        self.assertIn("demo_returns.csv", forecast["dataset"])
         for probability in probabilities.values():
             self.assertGreaterEqual(probability, 0)
             self.assertLessEqual(probability, 1)
@@ -32,6 +36,10 @@ class ForecastingTests(unittest.TestCase):
                 first = compute_forecast("SIM:NVST", "case-1", shock=shock)
                 second = compute_forecast("SIM:NVST", "case-1", shock=shock)
                 self.assertEqual(first["probabilities"], second["probabilities"])
+
+    def test_unknown_shock_is_rejected(self):
+        with self.assertRaises(ValueError):
+            compute_forecast("SIM:NVST", "case-1", shock="made_up_event")
 
 
 if __name__ == "__main__":

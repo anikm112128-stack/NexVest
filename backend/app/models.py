@@ -64,7 +64,8 @@ class Source(Base):
     investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"), index=True)
     label: Mapped[str] = mapped_column(String(240))
     source_type: Mapped[str] = mapped_column(String(48))
-    source_date: Mapped[str] = mapped_column(String(32))
+    source_date: Mapped[str] = mapped_column(String(64))
+    source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     provenance: Mapped[str] = mapped_column(String(64), default="synthetic_demo")
     content_hash: Mapped[str] = mapped_column(String(64))
 
@@ -89,6 +90,7 @@ class Evidence(Base):
     verification_status: Mapped[str] = mapped_column(String(32))
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
     detail: Mapped[str] = mapped_column(Text)
+    metric_value: Mapped[str | None] = mapped_column(String(120), nullable=True)
     agent_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -121,6 +123,9 @@ class Forecast(Base):
     up_5: Mapped[float] = mapped_column(Float)
     range_5: Mapped[float] = mapped_column(Float)
     down_5: Mapped[float] = mapped_column(Float)
+    beat_index: Mapped[float | None] = mapped_column(Float, nullable=True)
+    track_index: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lag_index: Mapped[float | None] = mapped_column(Float, nullable=True)
     model: Mapped[str] = mapped_column(String(96))
     sample_size: Mapped[int] = mapped_column(Integer)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

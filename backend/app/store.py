@@ -5,9 +5,9 @@ import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 
-from .config import DEMO_COMPANY, DEMO_SYMBOL, VECTOR_SEARCH_ENABLED
+from .config import DEMO_COMPANY, DEMO_SYMBOL, RELIANCE_COMPANY, RELIANCE_SYMBOL, VECTOR_SEARCH_ENABLED
 from .database import SessionLocal
 from .portfolio.risk import assess_buy
 from .models import (
@@ -61,9 +61,19 @@ class Store:
         self.investigations: dict[str, dict] = {}
         self.evidence: dict[str, list[dict]] = {}
         self.forecasts: list[dict] = []
-        self.agent_states = {"cio": "idle", "research": "idle", "bull": "idle", "bear": "idle", "forensic": "idle", "red_team": "idle", "forecast": "idle", "portfolio": "idle"}
+        self.market_feed: list[dict] = []
+        # Statuses are scoped to a case so simultaneous investigations cannot overwrite one another.
+        self.agent_states: dict[str, str] = {}
         self.agent_outputs: dict[str, dict] = {}
         self.database_status = "starting"
+
+    def agent_status(self, agent_id: str, investigation_id: str | None = None) -> str:
+        if investigation_id:
+            return self.agent_states.get(f"{investigation_id}:{agent_id}", "idle")
+        matching = [status for key, status in self.agent_states.items() if key.endswith(f":{agent_id}")]
+        if "working" in matching:
+            return "working"
+        return matching[-1] if matching else "idle"
 
     def initialize(self):
         from .database import Base, engine
@@ -73,10 +83,34 @@ class Store:
                 with engine.begin() as connection:
                     connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             Base.metadata.create_all(engine)
+            # Add the newer relative-to-benchmark score columns without touching issued probabilities.
+            forecast_columns = {column["name"] for column in inspect(engine).get_columns("forecasts")}
+            with engine.begin() as connection:
+                for column in ("beat_index", "track_index", "lag_index"):
+                    if column not in forecast_columns:
+                        connection.execute(text(f"ALTER TABLE forecasts ADD COLUMN {column} FLOAT"))
+            source_columns = {column["name"] for column in inspect(engine).get_columns("sources")}
+            if "source_url" not in source_columns:
+                with engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE sources ADD COLUMN source_url VARCHAR(1000)"))
+            if engine.dialect.name == "postgresql":
+                source_date_column = next(column for column in inspect(engine).get_columns("sources") if column["name"] == "source_date")
+                if getattr(source_date_column["type"], "length", None) is not None and source_date_column["type"].length < 64:
+                    with engine.begin() as connection:
+                        connection.execute(text("ALTER TABLE sources ALTER COLUMN source_date TYPE VARCHAR(64)"))
+            evidence_columns = {column["name"] for column in inspect(engine).get_columns("evidence")}
+            if "metric_value" not in evidence_columns:
+                with engine.begin() as connection:
+                    connection.execute(text("ALTER TABLE evidence ADD COLUMN metric_value VARCHAR(120)"))
             with SessionLocal() as db:
-                company = db.scalar(select(Company).where(Company.symbol == DEMO_SYMBOL))
-                if company is None:
-                    db.add(Company(symbol=DEMO_SYMBOL, name=DEMO_COMPANY, exchange="SIM", sector="Industrials", data_mode="synthetic_demo"))
+                companies = (
+                    (DEMO_SYMBOL, DEMO_COMPANY, "SIM", "Industrials", "synthetic_demo"),
+                    (RELIANCE_SYMBOL, RELIANCE_COMPANY, "NSE", "Diversified", "historical_snapshot"),
+                )
+                for symbol, name, exchange, sector, data_mode in companies:
+                    company = db.scalar(select(Company).where(Company.symbol == symbol))
+                    if company is None:
+                        db.add(Company(symbol=symbol, name=name, exchange=exchange, sector=sector, data_mode=data_mode))
                 portfolio = db.scalar(select(PortfolioRow).where(PortfolioRow.name == "NexVest paper demo"))
                 if portfolio is None:
                     db.add(PortfolioRow(name="NexVest paper demo", initial_capital=1_000_000, cash=1_000_000, risk_json=json.dumps({"cash_reserve_pct": 15, "max_position_pct": 10, "max_drawdown_pct": 12})))
@@ -91,16 +125,23 @@ class Store:
                         report = json.loads(row.output_json or "{}")
                     except json.JSONDecodeError:
                         report = {}
-                    self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": "synthetic_demo", "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
+                    data_mode = "historical_snapshot" if row.symbol == RELIANCE_SYMBOL else "synthetic_demo"
+                    self.investigations[row.id] = {"id": row.id, "symbol": row.symbol, "company": row.company, "status": row.status, "data_mode": data_mode, "created_at": row.created_at.isoformat(), "updated_at": row.updated_at.isoformat(), "evidence_count": 0, "sentiment": report.get("sentiment"), "report": report or None, "forecast": report.get("forecast"), "events": []}
                     self.evidence[row.id] = []
                 for row in db.scalars(select(EvidenceRow).order_by(EvidenceRow.created_at)).all():
                     source = db.get(SourceRow, row.source_id) if row.source_id else None
-                    evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "date": source.source_date if source else "Unknown", "detail": row.detail, "agent": row.agent_id}
+                    evidence = {"id": row.id, "label": row.label, "type": row.evidence_type, "status": row.verification_status, "source": source.label if source else "Source unavailable", "source_url": source.source_url if source else None, "date": source.source_date if source else "Unknown", "detail": row.detail, "metric_value": row.metric_value, "agent": row.agent_id, "data_mode": source.provenance if source else "unknown"}
                     self.evidence.setdefault(row.investigation_id, []).append(evidence)
                 for item in self.investigations.values():
                     item["evidence_count"] = len(self.evidence.get(item["id"], []))
                 for row in db.scalars(select(ForecastRow).order_by(ForecastRow.issued_at.desc())).all():
-                    self.forecasts.append({"id": row.id, "investigation_id": row.investigation_id, "symbol": row.symbol, "horizon_days": row.horizon_days, "probabilities": {"up_5": row.up_5, "range_5": row.range_5, "down_5": row.down_5}, "model": row.model, "sample_size": row.sample_size, "issued_at": row.issued_at.isoformat(), "data_mode": "synthetic_demo", "brier_score": row.brier_score})
+                    benchmark_probabilities = None if row.beat_index is None else {"beat_index": row.beat_index, "track_index": row.track_index, "lag_index": row.lag_index}
+                    self.forecasts.append({"id": row.id, "investigation_id": row.investigation_id, "symbol": row.symbol, "horizon_days": row.horizon_days, "probabilities": {"up_5": row.up_5, "range_5": row.range_5, "down_5": row.down_5}, "benchmark_probabilities": benchmark_probabilities, "benchmark": "NIFTY 50 · synthetic comparison series" if benchmark_probabilities else None, "model": row.model, "sample_size": row.sample_size, "issued_at": row.issued_at.isoformat(), "data_mode": "synthetic_demo", "brier_score": row.brier_score})
+                for row in db.scalars(select(MarketEvent).where(MarketEvent.event_type == "judge_feed_item").order_by(MarketEvent.created_at.desc())).all():
+                    try:
+                        self.market_feed.append(json.loads(row.payload_json))
+                    except json.JSONDecodeError:
+                        log.warning("Skipping malformed judge feed record %s", row.id)
             self.database_status = "connected"
         except Exception:
             log.exception("Database initialization failed; REST demo remains available in memory")
@@ -140,10 +181,11 @@ class Store:
         try:
             with SessionLocal() as db:
                 source_id = str(uuid4())
-                db.add(SourceRow(id=source_id, investigation_id=investigation_id, label=evidence["source"], source_type=evidence["type"], source_date=evidence["date"], provenance="synthetic_demo", content_hash=hashlib.sha256(evidence["detail"].encode("utf-8")).hexdigest()))
-                db.add(EvidenceRow(id=evidence["id"], investigation_id=investigation_id, label=evidence["label"], evidence_type=evidence["type"], verification_status=evidence["status"], source_id=source_id, detail=evidence["detail"], agent_id=evidence.get("agent")))
+                provenance = evidence.get("data_mode", "synthetic_demo")
+                db.add(SourceRow(id=source_id, investigation_id=investigation_id, label=evidence["source"], source_type=evidence["type"], source_date=evidence["date"], source_url=evidence.get("source_url"), provenance=provenance, content_hash=hashlib.sha256(evidence["detail"].encode("utf-8")).hexdigest()))
+                db.add(EvidenceRow(id=evidence["id"], investigation_id=investigation_id, label=evidence["label"], evidence_type=evidence["type"], verification_status=evidence["status"], source_id=source_id, detail=evidence["detail"], metric_value=evidence.get("metric_value"), agent_id=evidence.get("agent")))
                 if evidence["type"] in {"claim", "metric", "risk"}:
-                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=evidence["status"], observed_fact=True))
+                    db.add(Claim(id=str(uuid4()), investigation_id=investigation_id, statement=evidence["label"], source_id=source_id, status=evidence["status"], observed_fact=provenance == "historical_snapshot"))
                 db.commit()
         except Exception:
             log.exception("Could not persist evidence")
@@ -176,7 +218,8 @@ class Store:
         try:
             with SessionLocal() as db:
                 p = forecast["probabilities"]
-                db.add(ForecastRow(id=forecast["id"], investigation_id=forecast["investigation_id"], symbol=forecast["symbol"], horizon_days=forecast["horizon_days"], up_5=p["up_5"], range_5=p["range_5"], down_5=p["down_5"], model=forecast["model"], sample_size=forecast["sample_size"], issued_at=datetime.fromisoformat(forecast["issued_at"])))
+                relative = forecast.get("benchmark_probabilities") or {}
+                db.add(ForecastRow(id=forecast["id"], investigation_id=forecast["investigation_id"], symbol=forecast["symbol"], horizon_days=forecast["horizon_days"], up_5=p["up_5"], range_5=p["range_5"], down_5=p["down_5"], beat_index=relative.get("beat_index"), track_index=relative.get("track_index"), lag_index=relative.get("lag_index"), model=forecast["model"], sample_size=forecast["sample_size"], issued_at=datetime.fromisoformat(forecast["issued_at"])))
                 db.commit()
         except Exception:
             log.exception("Could not persist forecast")
@@ -191,6 +234,17 @@ class Store:
                 db.commit()
         except Exception:
             log.exception("Could not persist evidence embedding")
+
+    def add_feed_item(self, item: dict):
+        self.market_feed.insert(0, item)
+        if self.database_status != "connected":
+            return
+        try:
+            with SessionLocal() as db:
+                db.add(MarketEvent(id=item["id"], investigation_id=item["investigation_id"], event_type="judge_feed_item", payload_json=json.dumps(item)))
+                db.commit()
+        except Exception:
+            log.exception("Could not persist judge feed item")
 
     def forecasts_for(self, investigation_id: str | None = None):
         if investigation_id:
