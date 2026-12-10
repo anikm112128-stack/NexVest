@@ -29,3 +29,7 @@ class PortfolioConfig(BaseModel):
 
 class ForecastOutcome(BaseModel):
     outcome: Literal["up", "range", "down"]
+
+
+class ManipulationScan(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)

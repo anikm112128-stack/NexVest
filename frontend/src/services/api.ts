@@ -1,4 +1,4 @@
-import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, Portfolio, RumourData, ShockResult } from '../types'
+import type { Activity, Agent, Dashboard, Evidence, EvidenceSearchResult, Forecast, Health, Investigation, ManipulationScanResult, Portfolio, RumourData, ShockResult } from '../types'
 
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } })
@@ -27,6 +27,7 @@ export const api = {
   portfolioConfig: (payload: { initial_capital: number; cash_reserve_pct: number; max_position_pct: number; max_drawdown_pct: number }) => json<Portfolio>('/api/portfolio/config', { method: 'PUT', body: JSON.stringify(payload) }),
   shock: (kind: string, investigation_id?: string, severity = 2) => json<ShockResult>('/api/market-shock', { method: 'POST', body: JSON.stringify({ kind, investigation_id, severity }) }),
   rumours: () => json<RumourData>('/api/rumours'),
+  scanManipulation: (text: string) => json<ManipulationScanResult>('/api/verify/manipulation', { method: 'POST', body: JSON.stringify({ text }) }),
 }
 
 export const wsUrl = (id: string) => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/investigations/${id}`

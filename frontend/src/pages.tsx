@@ -6,6 +6,7 @@ import { Change, DemoTag, inr, number, Sparkline } from './components/Widgets'
 import { EvidenceGraph } from './components/EvidenceGraph'
 import { EvidenceSearch } from './components/EvidenceSearch'
 import { PlainBrief } from './components/PlainBrief'
+import { ManipulationScanner } from './components/ManipulationScanner'
 import { AgentNetwork } from './components/AgentNetwork'
 import { PageId } from './components/Sidebar'
 
@@ -77,6 +78,7 @@ export function EvidencePage({ evidence, selected }: { evidence: Evidence[]; sel
   return <div className="page-shell">
     <EvidenceGraph evidence={evidence} company={selected?.company ?? 'NexVest Demo Industries'} forecast={selected?.forecast} report={selected?.report ?? undefined} />
     <EvidenceSearch investigationId={selected?.id} />
+    <ManipulationScanner />
   </div>
 }
 

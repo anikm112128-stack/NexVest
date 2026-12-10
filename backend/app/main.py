@@ -16,8 +16,9 @@ from .data_sources.status import provider_status
 from .models import MarketEvent
 from .orchestration import Orchestrator
 from .rumour_detection import analyze_rumour_demo
-from .schemas import ForecastOutcome, InvestigationCreate, PortfolioConfig, ShockCreate, TradeCreate
+from .schemas import ForecastOutcome, InvestigationCreate, ManipulationScan, PortfolioConfig, ShockCreate, TradeCreate
 from .store import Store
+from .verification.manipulation import scan_text
 from .research.retrieval import lexical_evidence_search
 from .research.embeddings import embed_texts
 from .research.vector_store import pgvector_search
@@ -242,6 +243,12 @@ def resolve_forecast(forecast_id: str, payload: ForecastOutcome):
 @app.get("/api/rumours")
 def rumours():
     return analyze_rumour_demo()
+
+
+@app.post("/api/verify/manipulation")
+def verify_manipulation(payload: ManipulationScan):
+    """Screen untrusted text for manipulation and prompt-injection patterns."""
+    return scan_text(payload.text)
 
 
 @app.get("/api/data-sources")

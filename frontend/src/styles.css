@@ -2451,3 +2451,31 @@ svg { flex: 0 0 auto; }
 .plain-note { display: flex; align-items: flex-start; gap: 6px; padding: 12px 22px 16px; color: var(--faint); font-size: 10px; line-height: 1.6; }
 .plain-note svg { margin-top: 1px; }
 
+/* ==========================================================================
+   Manipulation firewall
+   ========================================================================== */
+
+.manipulation-panel { margin-top: 12px; }
+.manipulation-form { padding: 14px 16px 12px; }
+.manipulation-form textarea { width: 100%; resize: vertical; min-height: 62px; padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 11.5px; line-height: 1.6; }
+.manipulation-form textarea:focus { border-color: var(--accent-line); outline: none; box-shadow: 0 0 0 2px rgba(6, 95, 70, .1); }
+.manipulation-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.manipulation-actions > span { flex: 1; color: var(--faint); font: 9px var(--mono); }
+.manipulation-result { margin: 0 16px 16px; padding: 12px 13px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); }
+.manipulation-result.verdict-reject { border-color: #fecdca; background: var(--negative-tint); }
+.manipulation-result.verdict-quarantine { border-color: var(--warning-line); background: var(--warning-tint); }
+.manipulation-verdict { display: flex; align-items: center; gap: 7px; }
+.manipulation-verdict b { font-size: 12px; letter-spacing: .02em; }
+.manipulation-verdict span { margin-left: auto; font: 11px var(--mono); color: var(--muted); }
+.verdict-reject .manipulation-verdict svg, .verdict-reject .manipulation-verdict b { color: var(--negative); }
+.verdict-quarantine .manipulation-verdict svg, .verdict-quarantine .manipulation-verdict b { color: var(--warning); }
+.verdict-accept .manipulation-verdict svg, .verdict-accept .manipulation-verdict b { color: var(--positive); }
+.manipulation-result > p { margin-top: 6px; color: var(--text-soft); font-size: 11px; line-height: 1.6; }
+.manipulation-result ul { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.manipulation-result li { padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+.manipulation-result li > div { display: flex; justify-content: space-between; gap: 8px; }
+.manipulation-result li b { font-size: 10.5px; font-weight: 600; }
+.manipulation-result li span { color: var(--negative); font: 9px var(--mono); }
+.manipulation-result q { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-style: italic; }
+.manipulation-result small { display: block; margin-top: 9px; color: var(--faint); font-size: 9.5px; }
+

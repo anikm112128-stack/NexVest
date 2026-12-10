@@ -12,9 +12,10 @@ from .explain import plain_language_brief
 from .forecasting import SYNTHETIC_RETURNS, compute_forecast, daily_returns
 from .research.embeddings import embed_texts
 from .research.price_metrics import price_metrics
-from .rumour_detection import analyze_rumour_demo
+from .rumour_detection import DEMO_RUMOUR_POSTS, analyze_rumour_demo
 from .scenario import describe_shock
 from .store import now_iso
+from .verification.manipulation import scan_text
 
 log = logging.getLogger("nexvest.orchestration")
 
@@ -134,6 +135,9 @@ class Orchestrator:
             red = await self._agent(investigation_id, "red_team", "Challenge assumptions and source integrity", {**packet_context, "arguments": [research, bull, bear]})
             rumour = analyze_rumour_demo()
             self._emit(investigation_id, "rumour.scored", f"Rumour pattern score {rumour['score']}/100 · unverified, not a coordination finding.", "red_team", {"rumour": rumour})
+            scan_input = " ".join(DEMO_RUMOUR_POSTS) if not live else " ".join(f"{row['label']} {row['detail']}" for row in self.store.evidence.get(investigation_id, []))
+            manipulation = scan_text(scan_input)
+            self._emit(investigation_id, "manipulation.screened", f"Manipulation screen: {manipulation['verdict']} (score {manipulation['score']}/100). {manipulation['action']}", "red_team", {"manipulation": manipulation})
             returns = self._live_returns(item) if live else None
             forecast = compute_forecast(item["symbol"], investigation_id, returns=returns, data_mode=item.get("data_mode", "synthetic_demo"))
             self.store.save_forecast(forecast)
@@ -146,7 +150,7 @@ class Orchestrator:
                 f"The issuer packet is {'synthetic and fictional' if not live else 'price-derived and incomplete'}.",
                 "Forecast estimates scenario frequencies from the disclosed return sample, not real-world expected returns.",
             ]
-            report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
+            report = {"summary": cio["rationale"], "decision": decision, "sentiment": "Neutral / evidence incomplete", "quality": "Low external verification", "bull": bull, "bear": bear, "forensic": forensic, "red_team": red, "portfolio": portfolio, "research": research, "cio": cio, "forecast": forecast, "rumour": rumour, "manipulation": manipulation, "metrics": metrics, "data_mode": item.get("data_mode", "synthetic_demo"), "limitations": limitations}
             report["plain_language"] = plain_language_brief(report, company=item["company"], symbol=item["symbol"])
             self.store.update_investigation(investigation_id, status="completed", report=report, forecast=forecast, evidence_count=len(self.store.evidence.get(investigation_id, [])), sentiment=report["sentiment"])
             self._emit(investigation_id, "investigation.completed", "Evidence review complete. Final state: watchlist; verification required.", "cio", {"report": report, "evidence_count": len(self.store.evidence[investigation_id])})
