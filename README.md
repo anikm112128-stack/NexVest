@@ -16,22 +16,72 @@
 > [!IMPORTANT]
 > NexVest is a research workflow demonstration, not a live trading or investment product. The dashboard indices, fictional issuer, demo rumours, and demo return series are synthetic. The Reliance case is a dated FY2024–25 disclosure snapshot, not current market coverage. Live quotes, live exchange filings, and live news are unavailable. No broker is connected and no real trade can be placed. Forecasts are experimental and are not investment advice.
 
-## What NexVest is
+## The problem
 
-NexVest turns a company research request into an inspectable workflow. Eight specialist roles examine a shared evidence packet, challenge one another's reasoning, and record structured findings. The interface exposes the evidence, verification labels, activity events, forecast method, and simulated portfolio constraints behind the final report.
+Financial research often pulls together company disclosures, claims, market data, forecasts, and risk checks from separate places. That makes it difficult to see which conclusions are supported by evidence, which are still uncertain, and how an analysis reached its final view.
 
-The default setup runs without model-provider credentials. It uses deterministic demonstration agents and clearly labelled data. OpenAI or Gemini can be configured on the backend for structured agent outputs, but changing the LLM provider does not add live market or disclosure data.
+## About NexVest
 
-### At a glance
+**NexVest** is an evidence-first financial intelligence workbench for Indian equity research. It turns a company research request into an inspectable workflow: eight specialist agent roles examine a shared evidence packet, challenge one another's reasoning, and record structured findings.
 
-- A dark, responsive research terminal for company investigations and market intelligence.
-- Eight distinct agent roles coordinated by a Chief Intelligence Officer.
-- Evidence records with provenance, timestamps, source links, and verification status.
-- Backend-driven activity updates over WebSockets.
-- An interactive agent network and evidence graph.
-- A point-in-time quantitative classifier trained on an attributed historical price sample.
-- Separate, explicitly synthetic forecast and market-shock demonstrations.
-- A paper portfolio with risk controls and no brokerage integration.
+The interface brings the research process into one place, including investigations, agent activity, evidence relationships, forecast records, market-intelligence scenarios, and a simulated paper portfolio.
+
+<p align="center">
+  <a href="https://nex-vest-psi.vercel.app/"><strong>Open live preview</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#screenshots">View screenshots</a>
+  &nbsp;·&nbsp;
+  <a href="LICENSE">MIT License</a>
+</p>
+
+<p align="center">
+  <img alt="React" src="https://img.shields.io/badge/React-18-20232A?logo=react">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-Frontend-3178C6?logo=typescript&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-green.svg">
+  <img alt="Mode" src="https://img.shields.io/badge/Mode-Research%20demo-orange">
+</p>
+
+> [!IMPORTANT]
+> NexVest is a research workflow demonstration, not a live trading or investment product. The dashboard indices, fictional issuer, demo rumours, and demo return series are synthetic. The Reliance case is a dated FY2024–25 disclosure snapshot, not current market coverage. Live quotes, live exchange filings, and live news are unavailable. No broker is connected and no real trade can be placed. Forecasts are experimental and are not investment advice.
+
+### What the project currently includes
+
+- **Multi-agent research workflow:** eight specialist roles coordinated by a Chief Intelligence Officer.
+- **Evidence review:** source-linked records, provenance, timestamps, and verification labels.
+- **Investigation workspace:** start and inspect research cases and follow backend activity events.
+- **Agent network and evidence graph:** inspect agent roles and the relationships between claims, sources, and conclusions.
+- **Rumour analysis demonstration:** review repetition patterns and corroboration gaps without treating repetition as proof.
+- **Forecasting workspace:** inspect stored forecasts and the disclosed quantitative method, with eligibility and freshness checks.
+- **Market-intelligence scenarios:** test hypothetical claims and shocks using clearly labelled demonstration data.
+- **Paper portfolio:** inspect simulated holdings and risk controls without connecting to a broker.
+
+The default setup uses deterministic demonstration agents and clearly labelled data, so it does not require model-provider credentials. OpenAI or Gemini can optionally be configured on the backend for structured agent outputs. Configuring an LLM provider does not add live market or disclosure data.
+
+### Table of contents
+
+- [The problem](#the-problem)
+- [About NexVest](#about-nexvest)
+- [What the project currently includes](#what-the-project-currently-includes)
+- [Product tour](#product-tour)
+- [Screenshots](#screenshots)
+- [Supported research cases and data labels](#supported-research-cases-and-data-labels)
+- [How an investigation runs](#how-an-investigation-runs)
+- [The agent team](#the-agent-team)
+- [Architecture](#architecture)
+- [Technology](#technology)
+- [Forecasting and training data](#forecasting-and-training-data)
+- [Demonstration integrity and safety](#demonstration-integrity-and-safety)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [API overview](#api-overview)
+- [Tests and build](#tests-and-build)
+- [Project layout](#project-layout)
+- [Current limitations](#current-limitations)
+- [Contributing](#contributing)
+- [Meet HackHolics](#meet-hackholics)
+- [License and attribution](#license-and-attribution)
 
 ## Product tour
 
