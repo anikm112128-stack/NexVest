@@ -34,3 +34,20 @@ def historical_var_amount(returns: list[float], invested: float, confidence: flo
     if pct is None:
         return None
     return round(invested * pct / 100, 2)
+
+
+def current_drawdown_pct(values: list[float]) -> float | None:
+    """Fall from the highest recorded value to the latest one, as a percentage."""
+    if len(values) < 2:
+        return None
+    peak = max(values)
+    if peak <= 0:
+        return None
+    return round(max(0.0, (peak - values[-1]) / peak * 100), 2)
+
+
+def suggested_order_value(*, initial_capital: float, current_position_value: float, cash: float, cash_reserve_pct: float, max_position_pct: float) -> float:
+    """Largest additional buy that respects both the position cap and cash floor."""
+    position_capacity = max(0.0, initial_capital * max_position_pct / 100 - current_position_value)
+    cash_capacity = max(0.0, cash - initial_capital * cash_reserve_pct / 100)
+    return round(min(position_capacity, cash_capacity), 2)

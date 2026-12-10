@@ -65,7 +65,11 @@ DEMO_NEWS = [
 
 
 def _investigation_public(item: dict):
-    return {**item, "events": item.get("events", [])}
+    # Price history can be hundreds of points; keep it server-side. The market
+    # summary (price, change, provenance) is enough for the UI.
+    public = {key: value for key, value in item.items() if key != "price_history"}
+    public["events"] = item.get("events", [])
+    return public
 
 
 def _latest_agent_output(agent_id: str):
@@ -299,6 +303,20 @@ def paper_trade(payload: TradeCreate):
         raise HTTPException(status_code=409, detail="A completed research investigation is required for every paper trade.")
     try:
         return store.execute_trade(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/portfolio/risk-check")
+def portfolio_risk_check(payload: TradeCreate):
+    """Dry-run the exact risk checks used by paper execution - no mutation."""
+    investigation = store.investigations.get(payload.investigation_id)
+    if investigation is None or investigation["status"] != "completed":
+        raise HTTPException(status_code=409, detail="A completed research investigation is required for a risk check.")
+    try:
+        return store.preview_trade(payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except RuntimeError as exc:

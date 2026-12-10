@@ -2505,3 +2505,11 @@ svg { flex: 0 0 auto; }
 .claim-sources span { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-soft); color: var(--muted); font-size: 9px; }
 .claim-dangling { display: block; margin-top: 5px; color: var(--negative); font-size: 9.5px; }
 
+/* ==========================================================================
+   Paper portfolio risk gates
+   ========================================================================== */
+
+.risk-breach { margin-bottom: 12px; padding: 10px 13px; border: 1px solid #fecdca; border-radius: var(--radius-sm); background: var(--negative-tint); color: var(--negative); font-size: 11px; font-weight: 500; }
+.trade-preview { display: flex; justify-content: space-between; gap: 10px; margin: 2px 0 10px; padding: 8px 10px; border: 1px dashed var(--line-strong); border-radius: 3px; color: var(--muted); font-size: 10px; }
+.trade-preview b { color: var(--text-soft); font-family: var(--mono); font-weight: 500; }
+

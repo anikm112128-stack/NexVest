@@ -256,6 +256,36 @@ class PrimaryFlowTests(unittest.TestCase):
         self.assertFalse(ledger["claims"][1]["cited"])
         self.assertEqual(ledger["claims"][0]["sources"][0]["label"], "Revenue metric")
 
+    def test_portfolio_drawdown_gate_and_preview(self):
+        from sqlalchemy import select
+        from app.database import SessionLocal
+        from app.models import Portfolio as PortfolioRow, PortfolioMark
+        from app.store import PORTFOLIO_NAME
+
+        store.initialize()
+        investigation_id = str(uuid4())
+        timestamp = datetime.now(timezone.utc).isoformat()
+        store.create_investigation({"id": investigation_id, "symbol": "SIM:NVST", "company": "NexVest Demo Industries", "exchange": "SIM", "sector": "Industrials", "status": "completed", "data_mode": "synthetic_demo", "created_at": timestamp, "updated_at": timestamp, "evidence_count": 0, "sentiment": None, "report": None, "forecast": None, "events": []})
+        payload = {"symbol": "SIM:NVST", "side": "BUY", "quantity": 5, "investigation_id": investigation_id}
+        preview = store.preview_trade(payload)
+        self.assertTrue(preview["allowed"])
+        self.assertEqual(preview["order_value"], 6422.5)
+        self.assertEqual(preview["limits"]["max_position_value"], 100_000)
+        store.execute_trade(payload)
+        with SessionLocal() as db:
+            portfolio = db.scalar(select(PortfolioRow).where(PortfolioRow.name == PORTFOLIO_NAME))
+            db.add(PortfolioMark(id=str(uuid4()), portfolio_id=portfolio.id, value=100_000, cash=portfolio.cash, invested=0, reason="test drawdown"))
+            db.commit()
+        blocked = store.preview_trade({**payload, "quantity": 1})
+        self.assertFalse(blocked["allowed"])
+        self.assertTrue(any("Drawdown gate" in issue for issue in blocked["issues"]))
+        with self.assertRaises(ValueError):
+            store.execute_trade({**payload, "quantity": 1})
+        snapshot = store.portfolio_snapshot()
+        self.assertTrue(snapshot["risk_status"]["breached"])
+        with self.assertRaises(ValueError):
+            store.preview_trade({**payload, "symbol": "OTHER:SYMBOL"})
+
     def test_max_drawdown_from_recorded_marks(self):
         from app.store import max_drawdown_pct
 
