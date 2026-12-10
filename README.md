@@ -51,7 +51,7 @@ The application is organised around the following workspaces:
 
 ### Screenshots
 
-The browser captures previously shown in chat are not available as reusable image files in the repository or as GitHub attachments, so this README does not embed them yet. The live preview is available at [nex-vest-psi.vercel.app](https://nex-vest-psi.vercel.app/). Once screenshot files are available, add them under docs/screenshots/ and replace this note with an image gallery for each workspace.
+No reusable section screenshot files are present in the repository or available as file attachments in this chat, so this README does not embed screenshot images. Open the [live preview](https://nex-vest-psi.vercel.app/). When image files are available, add them under docs/screenshots/ and replace this note with an image gallery for each workspace.
 
 ## Supported research cases and data labels
 
